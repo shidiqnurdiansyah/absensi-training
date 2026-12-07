@@ -151,6 +151,10 @@
   async function init() {
     show('loading');
     var code = urlCode();
+    // Peserta yang pernah masuk: status dan kuis diminta bersamaan dengan config, tidak bergantian.
+    var pid0 = store.get(KEY_PID);
+    var statusP = pid0 ? api('status', { pid: pid0 }).then(null, function (e) { return { __error: e }; }) : null;
+    if (pid0 && window.KuisPeserta) KuisPeserta.prefetch(pid0);
     try {
       cfg = await api('config', { code: code });
       if (!cfg.codeOk && !code) {
@@ -174,7 +178,7 @@
     if (window.location.search && window.history.replaceState) window.history.replaceState(null, '', window.location.pathname);
     fillTrainings();
     var pid = store.get(KEY_PID);
-    if (pid) await loadMe(pid);
+    if (pid) await loadMe(pid, false, pid === pid0 ? statusP : null);
     else show('register');
   }
 
@@ -188,10 +192,11 @@
     setMsg($('reg-info'), cfg.trainings.length ? '' : 'Trainer belum membuka training apa pun. Coba lagi setelah trainer membukanya.');
   }
 
-  async function loadMe(pid, keepView) {
+  async function loadMe(pid, keepView, prefetched) {
     if (!keepView) show('loading');
     try {
-      var st = await api('status', { pid: pid });
+      var st = prefetched ? await prefetched : await api('status', { pid: pid });
+      if (st && st.__error) throw st.__error;
       if (!st.participant) {
         store.del(KEY_PID);
         setMsg($('reg-info'), 'Data kamu tidak ditemukan lagi. Masuk pakai email atau no HP, atau daftar ulang.');

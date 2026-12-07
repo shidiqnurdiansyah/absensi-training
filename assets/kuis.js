@@ -16,6 +16,7 @@
   var raf = 0;
   var advanceTimer = 0;
   var lastFocus = null;
+  var early = null;       // quizState yang diminta lebih awal saat halaman dibuka
 
   /* ---------- Status & polling ---------- */
 
@@ -29,7 +30,8 @@
     if (!me || unsupported) return;
     if (document.visibilityState !== 'visible') { schedule(POLL_IDLE); return; }
     try {
-      st = await api('quizState', { pid: me.id });
+      if (early && early.pid === me.id) { var p0 = early.promise; early = null; st = await p0; }
+      else st = await api('quizState', { pid: me.id });
     } catch (e) {
       if (/Aksi tidak dikenal/.test(e.message)) { unsupported = true; return; }
       schedule(POLL_IDLE * 2);
@@ -467,5 +469,6 @@
       $('pq-pill').hidden = true;
     },
     onPane: function (name) { pane = name; renderPill(); },
+    prefetch: function (pid) { early = { pid: pid, promise: api('quizState', { pid: pid }) }; early.promise.catch(function () {}); },
   };
 })();

@@ -118,6 +118,14 @@ Menu **Kuis** menjalankan kuis live ala Quizizz. Peserta menjawab dari HP dengan
 
 Kunci jawaban tidak pernah dikirim ke HP peserta sebelum mereka menjawab, dan penilaian dilakukan di server. Opsi **Tampilkan jawaban benar** mengatur apakah peserta melihat kunci dan pembahasan setelah menjawab.
 
+## Kecepatan dan cache
+
+Setiap permintaan ke Google Apps Script butuh sekitar 1 detik sebelum script mulai bekerja, dan membaca Google Sheet menambah 0,5–1 detik per sheet. Supaya halaman lebih cepat, isi sheet yang sering dibaca disimpan sementara di cache Apps Script:
+
+- Setiap kali dashboard atau halaman peserta menulis data, cache sheet itu langsung diganti, jadi data yang tampil selalu terbaru.
+- Edit manual di Google Sheet juga langsung terbaca (lewat trigger `onEdit`). Kalau suatu edit tidak tertangkap, cache kedaluwarsa sendiri paling lama 5 menit.
+- Bank soal di menu Kuis selalu dibaca langsung dari sheet saat dibuka atau menekan **Muat ulang**.
+
 ## Mengubah kode backend
 
 Setelah mengedit `Code.gs` di Apps Script, pilih **Deploy → Manage deployments → ✏ Edit → Version: New version → Deploy**. URL `/exec` tetap sama, jadi `config.js` tidak perlu diubah.

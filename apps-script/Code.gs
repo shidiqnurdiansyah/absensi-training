@@ -140,6 +140,7 @@ const ROUTES = {
 };
 
 function doPost(e) {
+  resetRequest_();
   let req;
   try {
     req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
@@ -152,6 +153,7 @@ function doPost(e) {
 }
 
 function doGet() {
+  resetRequest_();
   return json_({ ok: true, data: { app: 'Absensi Training API', version: API_VERSION, time: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm') } });
 }
 
@@ -174,6 +176,7 @@ function onOpen() {
 }
 
 function setupAwal() {
+  resetRequest_();
   const ui = SpreadsheetApp.getUi();
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   ensureSheets_(ss);
@@ -199,6 +202,7 @@ function setupAwal() {
 }
 
 function rapikanFolderDrive() {
+  resetRequest_();
   const ui = SpreadsheetApp.getUi();
   const home = organizeDrive_();
   ui.alert('Folder sudah rapi', 'Sheet ini dan folder "' + FILES_FOLDER_NAME + '" ada di folder Google Drive "' + home.getName() + '".', ui.ButtonSet.OK);
@@ -242,11 +246,13 @@ function isInFolder_(item, folder) {
 }
 
 function aturAkunAdmin() {
+  resetRequest_();
   promptAccount_(SpreadsheetApp.getUi(), false);
 }
 
 /** Nama lama menu, tetap ada supaya menu di sheet yang belum dimuat ulang tidak error. */
 function gantiPasswordAdmin() {
+  resetRequest_();
   aturAkunAdmin();
 }
 
@@ -287,6 +293,7 @@ function ensureSheets_(ss) {
     if (sh.getLastRow() === 0) {
       sh.getRange(1, 1, 1, HEADERS[name].length).setValues([HEADERS[name]]).setFontWeight('bold');
       sh.setFrozenRows(1);
+      markDirty_(name);
       if (name === QZ.SOAL) setupSoalSheet_(sh);
     }
   });
@@ -571,8 +578,12 @@ function dashboard_(date, sess) {
   const allAtt = attendance_(null).rows;
   const daysPresent = {};
   allAtt.forEach(function (a) { if (a.checkIn) daysPresent[a.pid] = (daysPresent[a.pid] || 0) + 1; });
-  let folderUrl = '';
-  try { folderUrl = rootFolder_().getUrl(); } catch (err) { folderUrl = ''; }
+  let folderUrl = cache_().get('ss:drive') || '';
+  if (!folderUrl) {
+    try { folderUrl = rootFolder_().getUrl(); cache_().put('ss:drive', folderUrl, 21600); } catch (err) { folderUrl = ''; }
+  }
+  let sheetUrl = cache_().get('ss:url');
+  if (!sheetUrl) { sheetUrl = ss_().getUrl(); cache_().put('ss:url', sheetUrl, 21600); }
   return {
     me: { username: sess.u, name: sess.name, role: sess.role },
     today: today,
@@ -581,7 +592,7 @@ function dashboard_(date, sess) {
     dateLabel: dateLabel_(d),
     code: dailyCode_(today),
     requireCode: requireCode_(),
-    sheetUrl: ss_().getUrl(),
+    sheetUrl: sheetUrl,
     driveFolderUrl: folderUrl,
     maxUploadMb: MAX_UPLOAD_MB,
     categories: KATEGORI,
@@ -735,6 +746,7 @@ function deleteMaterial_(id) {
       try { DriveApp.getFileById(driveId).setTrashed(true); trashed = true; } catch (err) { trashed = false; }
     }
     table.sheet.deleteRow(row._row);
+    markDirty_(table.name);
     return { id: String(id), trashed: trashed };
   });
 }
@@ -868,6 +880,7 @@ function rootFolder_() {
   const home = homeFolder_();
   const folder = home ? home.createFolder(FILES_FOLDER_NAME) : DriveApp.createFolder(FILES_FOLDER_NAME);
   props.setProperty('DRIVE_FOLDER_ID', folder.getId());
+  cache_().remove('ss:drive');
   return folder;
 }
 
@@ -1284,8 +1297,8 @@ function questionFromRow_(r) {
   };
 }
 
-function questions_() {
-  const t = readTable_(QZ.SOAL);
+function questions_(fresh) {
+  const t = readTable_(QZ.SOAL, fresh);
   const list = t.rows.map(questionFromRow_).filter(function (q) { return q.id || q.text || q.options.length > 2; });
   return { table: t, list: sortQuestions_(list) };
 }
@@ -1300,11 +1313,11 @@ function sortQuestions_(list) {
 
 /** Soal yang diketik langsung di sheet belum punya ID: beri ID supaya jawaban bisa dicatat. */
 function ensureQuestionIds_() {
-  const peek = readTable_(QZ.SOAL);
+  const peek = readTable_(QZ.SOAL, true);
   const needs = peek.rows.some(function (r) { return str_(r['Pertanyaan']) && (!str_(r['ID Soal']) || !str_(r['Set'])); });
   if (!needs) return;
   withLock_(function () {
-    const t = readTable_(QZ.SOAL);
+    const t = readTable_(QZ.SOAL, true);
     t.rows.forEach(function (r) {
       if (!str_(r['Pertanyaan'])) return;
       if (!str_(r['ID Soal'])) setCell_(t, r._row, 'ID Soal', newId_('Q'));
@@ -1324,7 +1337,7 @@ function adminQuestion_(q) {
 
 function quizBank_() {
   ensureQuestionIds_();
-  const Q = questions_();
+  const Q = questions_(true);
   const sets = {};
   const order = [];
   Q.list.forEach(function (q) {
@@ -1424,6 +1437,7 @@ function deleteQuestion_(id) {
     const q = Q.list.filter(function (x) { return x.id === id; })[0];
     if (!q) fail_('Soal ini sudah tidak ada di sheet.');
     Q.table.sheet.deleteRow(q._row);
+    markDirty_(QZ.SOAL);
     return { id: id };
   });
 }
@@ -1466,6 +1480,7 @@ function renameSet_(from, to) {
       return [cellValue_(v === from || (!v && from === NO_SET) ? to : v)];
     });
     sh.getRange(2, col, n, 1).setValues(values);
+    markDirty_(QZ.SOAL);
     return { set: to, count: rows.length };
   });
 }
@@ -1580,7 +1595,7 @@ function sessionQuestions_(s, fresh) {
     const hit = cache_().get(key);
     if (hit) return JSON.parse(hit);
   }
-  const list = questions_().list.filter(function (q) { return q.set === s.set && !q.problems.length && q.id; })
+  const list = questions_(fresh).list.filter(function (q) { return q.set === s.set && !q.problems.length && q.id; })
     .map(function (q) {
       return { id: q.id, no: q.no, type: q.type, text: q.text, options: q.options, key: q.key, imageRef: q.imageRef, time: q.time, explanation: q.explanation };
     });
@@ -1596,7 +1611,7 @@ function openQuiz_(f, sess) {
   const kind = QUIZ_KINDS.indexOf(f.kind) > -1 ? f.kind : fail_('Pilih jenis kuis: Pre-test atau Post-test.');
   const set = clean_(f.set, 80);
   ensureQuestionIds_();
-  const valid = questions_().list.filter(function (q) { return q.set === set && !q.problems.length; });
+  const valid = questions_(true).list.filter(function (q) { return q.set === set && !q.problems.length; });
   if (!set || !valid.length) fail_('Set "' + set + '" belum punya soal yang lengkap. Periksa bank soal.');
   const time = Math.round(num_(f.time, QUIZ_DEFAULT_TIME));
   if (time < 5 || time > 600) fail_('Waktu per soal antara 5 dan 600 detik.');
@@ -1682,8 +1697,8 @@ function quizSessions_(trainingId) {
 
 /* ---------- Hasil per peserta ---------- */
 
-function results_() {
-  const t = readTable_(QZ.HASIL);
+function results_(fresh) {
+  const t = readTable_(QZ.HASIL, fresh);
   const list = t.rows.map(function (r) {
     const done = str_(r['Soal terjawab']);
     return {
@@ -1706,6 +1721,39 @@ function progress_(r, s) {
   };
 }
 
+/* Progres satu peserta di satu sesi, disimpan di cache supaya menjawab tidak perlu membaca seluruh Hasil Kuis. */
+function meKey_(sid, pid) { return 'qz:me:' + sid + ':' + pid; }
+
+function epoch_() {
+  let e = cache_().get('qz:epoch');
+  if (!e) { e = newVer_(); cache_().put('qz:epoch', e, 21600); }
+  return e;
+}
+
+function rememberMe_(r) {
+  try {
+    cache_().put(meKey_(r.sid, r.pid), JSON.stringify({
+      e: epoch_(), row: r._row, answered: r.answered, correct: r.correct, total: r.total, points: r.points,
+      streak: r.streak, seconds: r.seconds, done: r.done, name: r.name, office: r.office, kind: r.kind, set: r.set,
+      trainingId: r.trainingId, joinedAt: r.joinedAt,
+    }), 21600);
+  } catch (err) { /* abaikan */ }
+}
+
+function recallMe_(sid, pid) {
+  try {
+    const hit = cache_().get(meKey_(sid, pid));
+    if (!hit) return null;
+    const m = JSON.parse(hit);
+    if (m.e !== epoch_()) return null;
+    return {
+      sid: sid, pid: pid, name: m.name, office: m.office, trainingId: m.trainingId, kind: m.kind, set: m.set,
+      joinedAt: m.joinedAt, doneAt: '', answered: m.answered, correct: m.correct, total: m.total, score: 0,
+      points: m.points, streak: m.streak, seconds: m.seconds, done: m.done || [], _row: m.row,
+    };
+  } catch (err) { return null; }
+}
+
 function joinRow_(table, s, p) {
   const row = {
     'ID Sesi': s.id, 'ID Peserta': p.id, 'Nama Lengkap': p.name, 'Kantor Asal': p.office, 'ID Training': p.trainingId,
@@ -1713,10 +1761,12 @@ function joinRow_(table, s, p) {
     'Nilai': 0, 'Poin': 0, 'Runtun': 0, 'Total waktu (detik)': 0, 'Soal terjawab': '',
   };
   const rowNum = appendRow_(table, row);
-  return {
+  const r = {
     sid: s.id, pid: p.id, name: p.name, office: p.office, trainingId: p.trainingId, kind: s.kind, set: s.set,
     joinedAt: row['Gabung'], doneAt: '', answered: 0, correct: 0, total: s.count, score: 0, points: 0, streak: 0, seconds: 0, done: [], _row: rowNum,
   };
+  rememberMe_(r);
+  return r;
 }
 
 function quizParticipant_(pid) {
@@ -1763,7 +1813,7 @@ function quizJoin_(pid, sid) {
   const s = sessionForParticipant_(p, sid);
   if (!isLive_(s)) fail_('Sesi kuis ini sudah ditutup trainer.');
   return withLock_(function () {
-    const R = results_();
+    const R = results_(true);
     const here = R.list.filter(function (x) { return x.sid === s.id; });
     let r = here.filter(function (x) { return x.pid === p.id; })[0];
     let joined = here.length;
@@ -1798,12 +1848,16 @@ function shuffled_(arr, rnd) {
 function quizPlay_(pid, sid) {
   const p = quizParticipant_(pid);
   const s = sessionForParticipant_(p, sid);
-  const R = results_();
-  let r = R.list.filter(function (x) { return x.sid === s.id && x.pid === p.id; })[0];
-  if (s.status === QZ_LOBI) return { status: s.status, me: r ? progress_(r, s) : null };
-  if (s.status === QZ_SELESAI) return { status: s.status, me: r ? progress_(r, s) : null, rank: r ? rankOf_(R.list, s.id, p.id) : null };
+  let r = s.status === QZ_JALAN ? recallMe_(s.id, p.id) : null;
+  if (!r) {
+    const R = results_(true);
+    r = R.list.filter(function (x) { return x.sid === s.id && x.pid === p.id; })[0];
+    if (s.status === QZ_LOBI) return { status: s.status, me: r ? progress_(r, s) : null };
+    if (s.status === QZ_SELESAI) return { status: s.status, me: r ? progress_(r, s) : null, rank: r ? rankOf_(R.list, s.id, p.id) : null };
+    if (r) rememberMe_(r);
+  }
   if (!r) r = withLock_(function () {
-    const again = results_();
+    const again = results_(true);
     return again.list.filter(function (x) { return x.sid === s.id && x.pid === p.id; })[0] || joinRow_(again.table, s, p);
   });
   const qs = sessionQuestions_(s);
@@ -1839,18 +1893,27 @@ function rankOf_(list, sid, pid) {
 function quizAnswer_(pid, sid, qid, choice, ms) {
   const p = quizParticipant_(pid);
   const s = sessionForParticipant_(p, sid);
-  const R = results_();
-  let r = R.list.filter(function (x) { return x.sid === s.id && x.pid === p.id; })[0];
   if (s.status === QZ_LOBI) fail_('Kuis belum dimulai. Tunggu aba-aba trainer.');
-  if (s.status === QZ_SELESAI) return { ended: true, me: r ? progress_(r, s) : null, rank: r ? rankOf_(R.list, s.id, p.id) : null };
+  if (s.status === QZ_SELESAI) {
+    const E = results_(true);
+    const er = E.list.filter(function (x) { return x.sid === s.id && x.pid === p.id; })[0];
+    return { ended: true, me: er ? progress_(er, s) : null, rank: er ? rankOf_(E.list, s.id, p.id) : null };
+  }
   const qs = sessionQuestions_(s);
   const q = qs.filter(function (x) { return x.id === clean_(qid, 40); })[0];
   if (!q) fail_('Soal ini tidak ada di sesi kuis. Muat ulang halaman.');
-  if (!r) r = withLock_(function () {
-    const again = results_();
-    return again.list.filter(function (x) { return x.sid === s.id && x.pid === p.id; })[0] || joinRow_(again.table, s, p);
-  });
-  if (r.done.indexOf(q.id) > -1) return { already: true, me: progress_(r, s), rank: rankOf_(R.list, s.id, p.id) };
+  let r = recallMe_(s.id, p.id);
+  if (!r) {
+    r = results_(true).list.filter(function (x) { return x.sid === s.id && x.pid === p.id; })[0];
+    if (!r) r = withLock_(function () {
+      const again = results_(true);
+      return again.list.filter(function (x) { return x.sid === s.id && x.pid === p.id; })[0] || joinRow_(again.table, s, p);
+    });
+  }
+  if (r.done.indexOf(q.id) > -1) {
+    const fin = s.count > 0 && r.answered >= s.count;
+    return { already: true, me: progress_(r, s), rank: fin ? rankOf_(results_(true).list, s.id, p.id) : null };
+  }
 
   const valid = {};
   q.options.forEach(function (o) { valid[o.key] = true; });
@@ -1877,25 +1940,41 @@ function quizAnswer_(pid, sid, qid, choice, ms) {
   const finished = answered >= total;
   const seconds = Math.round((r.seconds + sec) * 10) / 10;
 
-  updateRow_(R.table, r._row, {
+  const cells = {
     'Dijawab': answered, 'Benar': correct, 'Jumlah soal': total, 'Nilai': score, 'Poin': points, 'Runtun': streak,
     'Total waktu (detik)': seconds, 'Soal terjawab': done.join(','), 'Selesai': finished ? nowText_() : '',
-  });
+  };
+  const guard = { 'ID Sesi': s.id, 'ID Peserta': p.id };
+  const H = headerTable_(QZ.HASIL);
+  if (!updateRow_(H, r._row, cells, guard)) {
+    // Nomor baris di cache sudah tidak cocok (sheet diurutkan atau baris dihapus): cari lagi.
+    const again = results_(true).list.filter(function (x) { return x.sid === s.id && x.pid === p.id; })[0];
+    if (!again) fail_('Data kuismu tidak ditemukan di Hasil Kuis. Hubungi trainer.');
+    if (again.done.indexOf(q.id) > -1) return { already: true, me: progress_(again, s), rank: null };
+    if (again.answered !== r.answered) fail_('Progres kuismu berubah di perangkat lain. Muat ulang halaman.');
+    r._row = again._row;
+    if (!updateRow_(H, r._row, cells, guard)) fail_('Jawaban belum bisa disimpan. Coba kirim lagi.');
+  }
   appendRow_(headerTable_(QZ.JAWABAN), {
     'Waktu': nowText_(), 'ID Sesi': s.id, 'ID Peserta': p.id, 'Nama Lengkap': p.name, 'ID Soal': q.id, 'No': q.no,
     'Jawaban': picked.length ? picked.join(', ') : '(waktu habis)', 'Kunci': q.key.join(', '), 'Benar': right ? 'Ya' : 'Tidak',
     'Waktu (detik)': Math.round(sec * 10) / 10, 'Poin': gained,
   });
-  SpreadsheetApp.flush();
+  commitDirty_();
   cache_().remove('qz:board:' + s.id);
 
-  const mine = Object.assign({}, r, { answered: answered, correct: correct, points: points, score: score, streak: streak, seconds: seconds });
-  const list = R.list.map(function (x) { return x === r ? mine : x; });
-  if (R.list.indexOf(r) < 0) list.push(mine);
+  const mine = Object.assign({}, r, { answered: answered, correct: correct, total: total, points: points, score: score, streak: streak, seconds: seconds, done: done });
+  rememberMe_(mine);
+  let rank = null;
+  if (finished) {
+    // Peringkat hanya dibutuhkan di layar hasil, jadi Hasil Kuis dibaca sekali di soal terakhir.
+    const list = results_(true).list.map(function (x) { return x.sid === s.id && x.pid === p.id ? mine : x; });
+    rank = rankOf_(list, s.id, p.id);
+  }
   return {
     right: right, timeout: !picked.length, picked: picked, gained: gained, bonus: bonus,
     key: s.showKey ? q.key : null, explanation: s.showKey ? q.explanation : '',
-    me: progress_(mine, { count: total }), rank: rankOf_(list, s.id, p.id),
+    me: progress_(mine, { count: total }), rank: rank,
   };
 }
 
@@ -2009,26 +2088,49 @@ function quizReport_(trainingId, people) {
 
 /** Hanya baris judul: untuk menambah baris ke sheet panjang (Jawaban Kuis) tanpa membaca semua isinya. */
 function headerTable_(name) {
-  const sh = sheet_(name);
-  const width = Math.max(sh.getLastColumn(), HEADERS[name].length);
-  const header = sh.getRange(1, 1, 1, width).getValues()[0].map(function (h) { return String(h).trim(); });
-  const col = {};
-  header.forEach(function (h, i) { if (h && !(h in col)) col[h] = i; });
-  HEADERS[name].forEach(function (h) {
-    if (!(h in col)) fail_('Kolom "' + h + '" di sheet ' + name + ' tidak ditemukan. Kembalikan judul kolomnya seperti semula.');
-  });
-  return { sheet: sh, col: col };
+  const key = 'hdr:' + name;
+  let col = null;
+  try { const hit = cache_().get(key); if (hit) col = JSON.parse(hit); } catch (err) { col = null; }
+  if (!col) {
+    const sh = sheet_(name);
+    const width = Math.max(sh.getLastColumn(), HEADERS[name].length);
+    const header = sh.getRange(1, 1, 1, width).getValues()[0].map(function (h) { return String(h).trim(); });
+    col = {};
+    header.forEach(function (h, i) { if (h && !(h in col)) col[h] = i; });
+    HEADERS[name].forEach(function (h) {
+      if (!(h in col)) fail_('Kolom "' + h + '" di sheet ' + name + ' tidak ditemukan. Kembalikan judul kolomnya seperti semula.');
+    });
+    try { cache_().put(key, JSON.stringify(col), 3600); } catch (err) { /* abaikan */ }
+  }
+  return tableObj_(name, col, []);
 }
 
-/** Ubah beberapa kolom di satu baris dengan sekali tulis. */
-function updateRow_(table, rowNum, obj) {
+/**
+ * Ubah beberapa kolom di satu baris dengan sekali tulis. Kalau guard diisi ({kolom: nilai}),
+ * baris diperiksa dulu dan tidak ditulis bila isinya bukan milik yang dimaksud (hasil false),
+ * misalnya karena sheet diurutkan ulang.
+ */
+function updateRow_(table, rowNum, obj, guard) {
   const keys = Object.keys(obj);
-  const idx = keys.map(function (k) { return table.col[k]; });
+  const gkeys = guard ? Object.keys(guard) : [];
+  const idx = keys.concat(gkeys).map(function (k) { return table.col[k]; });
   const first = Math.min.apply(null, idx), last = Math.max.apply(null, idx);
   const range = table.sheet.getRange(rowNum, first + 1, 1, last - first + 1);
-  const row = range.getValues()[0].map(cellValue_);
+  let full = !guard;
+  for (let c = first; full && c <= last; c++) { if (keys.every(function (k) { return table.col[k] !== c; })) full = false; }
+  let row;
+  if (full) {
+    row = [];
+    for (let c = first; c <= last; c++) row.push('');
+  } else {
+    const cur = range.getValues()[0];
+    if (gkeys.some(function (k) { return str_(cur[table.col[k] - first]) !== guard[k]; })) return false;
+    row = cur.map(cellValue_);
+  }
   keys.forEach(function (k) { row[table.col[k] - first] = cellValue_(obj[k]); });
   range.setValues([row]);
+  markDirty_(table.name);
+  return true;
 }
 
 function appendRows_(table, objs) {
@@ -2042,6 +2144,7 @@ function appendRows_(table, objs) {
   });
   const start = table.sheet.getLastRow() + 1;
   table.sheet.getRange(start, 1, rows.length, width).setValues(rows);
+  markDirty_(table.name);
 }
 
 /** Hapus semua baris yang kolomnya bernilai tertentu, dengan menulis ulang isi sheet sekali jalan. */
@@ -2062,7 +2165,131 @@ function deleteWhere_(name, colName, value) {
   if (!removed) return 0;
   sh.getRange(2, 1, values.length - 1, width).clearContent();
   if (keep.length) sh.getRange(2, 1, keep.length, width).setValues(keep);
+  markDirty_(name);
+  if (name === QZ.HASIL) cache_().put('qz:epoch', newVer_(), 21600); // nomor baris hasil bergeser
   return removed;
+}
+
+
+/* =================================================================
+ * Cache baca sheet
+ * Membaca Google Sheet memakan 0,5–1 detik per sheet. Isi sheet disimpan di CacheService
+ * di bawah token versi. Setiap kali script menulis ke sebuah sheet, tokennya diganti setelah
+ * tulisan tersimpan (flush), jadi bacaan berikutnya selalu mengambil isi terbaru. Edit manual
+ * di Google Sheet mengganti token lewat onEdit, dan cache kedaluwarsa sendiri setelah 5 menit.
+ * ================================================================= */
+
+const CACHED_SHEETS = { Peserta: true, Absensi: true, Training: true, Materi: true, Soal: true, Kuis: true, 'Hasil Kuis': true };
+const TABLE_TTL = 300;
+const CHUNK_CHARS = 30000; // batas nilai CacheService 100 KB, aman untuk huruf multibyte
+
+let REQ = freshReq_();
+
+function freshReq_() { return { ss: null, sheets: {}, props: null, memo: {}, dirty: {}, tz: null }; }
+
+/** Dipanggil di awal setiap permintaan dan fungsi menu, supaya tidak ada sisa dari eksekusi lain. */
+function resetRequest_() { REQ = freshReq_(); }
+
+function newVer_() { return Utilities.getUuid().slice(0, 8); }
+
+function markDirty_(name) {
+  REQ.dirty[name] = true;
+  delete REQ.memo[name];
+}
+
+/** Simpan semua tulisan, lalu ganti token versi sheet yang ditulis. */
+function commitDirty_() {
+  const names = Object.keys(REQ.dirty);
+  if (!names.length) return;
+  SpreadsheetApp.flush();
+  const tokens = {};
+  names.forEach(function (n) { if (CACHED_SHEETS[n]) tokens['tv:' + n] = newVer_(); });
+  REQ.dirty = {};
+  if (Object.keys(tokens).length) {
+    try { cache_().putAll(tokens, 21600); } catch (err) { console.error('cache versi gagal: ' + err); }
+  }
+}
+
+/** Isi sheet (seperti getDataRange().getValues()), dari cache kalau masih berlaku. */
+function sheetValues_(name, fresh) {
+  if (REQ.memo[name] && !fresh) return REQ.memo[name];
+  const cacheable = !!CACHED_SHEETS[name] && !REQ.dirty[name];
+  let values = null, ver = null;
+  if (cacheable && !fresh) {
+    try {
+      ver = cache_().get('tv:' + name);
+      if (ver) values = cacheGetChunks_('t:' + name + ':' + ver);
+    } catch (err) { values = null; }
+  }
+  if (!values) {
+    values = sheet_(name).getDataRange().getValues();
+    if (cacheable) {
+      try {
+        if (!ver) ver = cache_().get('tv:' + name);
+        if (!ver) { ver = newVer_(); cache_().put('tv:' + name, ver, 21600); }
+        cachePutChunks_('t:' + name + ':' + ver, values);
+      } catch (err) { /* cache penuh atau terlalu besar: tetap jalan tanpa cache */ }
+    }
+  }
+  REQ.memo[name] = values;
+  return values;
+}
+
+function dateReplacer_(k, v) {
+  const raw = this[k];
+  return raw instanceof Date ? { __d: raw.getTime() } : v;
+}
+
+function dateReviver_(k, v) {
+  return v && typeof v === 'object' && typeof v.__d === 'number' && Object.keys(v).length === 1 ? new Date(v.__d) : v;
+}
+
+function cachePutChunks_(key, values) {
+  const json = JSON.stringify(values, dateReplacer_);
+  const n = Math.max(1, Math.ceil(json.length / CHUNK_CHARS));
+  if (n > 60) return; // lebih dari ~1,8 juta karakter: baca langsung dari sheet saja
+  const obj = {};
+  for (let i = 0; i < n; i++) obj[key + ':' + i] = json.slice(i * CHUNK_CHARS, (i + 1) * CHUNK_CHARS);
+  obj[key] = String(n);
+  cache_().putAll(obj, TABLE_TTL);
+}
+
+function cacheGetChunks_(key) {
+  const c = cache_();
+  const head = c.get(key);
+  if (!head) return null;
+  const keys = [];
+  for (let i = 0; i < +head; i++) keys.push(key + ':' + i);
+  const got = c.getAll(keys);
+  let json = '';
+  for (let i = 0; i < keys.length; i++) {
+    if (got[keys[i]] === undefined || got[keys[i]] === null) return null;
+    json += got[keys[i]];
+  }
+  return JSON.parse(json, dateReviver_);
+}
+
+/** Zona waktu spreadsheet, jarang berubah: simpan 6 jam. */
+function tz_() {
+  if (REQ.tz) return REQ.tz;
+  let tz = null;
+  try { tz = cache_().get('ss:tz'); } catch (err) { tz = null; }
+  if (!tz) {
+    tz = ss_().getSpreadsheetTimeZone();
+    try { cache_().put('ss:tz', tz, 21600); } catch (err) { /* abaikan */ }
+  }
+  REQ.tz = tz;
+  return tz;
+}
+
+/** Edit manual di Google Sheet: ganti token versi sheet itu supaya cache tidak memberi isi lama. */
+function onEdit(e) {
+  try {
+    const name = e && e.range ? e.range.getSheet().getName() : '';
+    if (CACHED_SHEETS[name]) CacheService.getScriptCache().put('tv:' + name, newVer_(), 21600);
+    if (name === QZ.HASIL) CacheService.getScriptCache().put('qz:epoch', newVer_(), 21600);
+    if (name === QZ.JAWABAN || name === QZ.HASIL) CacheService.getScriptCache().remove('hdr:' + name);
+  } catch (err) { /* trigger sederhana: abaikan */ }
 }
 
 
@@ -2142,9 +2369,8 @@ function attendance_(date) {
   return { table: t, rows: rows };
 }
 
-function readTable_(name) {
-  const sh = sheet_(name);
-  const values = sh.getDataRange().getValues();
+function readTable_(name, fresh) {
+  const values = sheetValues_(name, fresh);
   const header = (values[0] || []).map(function (h) { return String(h).trim(); });
   const col = {};
   header.forEach(function (h, i) { if (h && !(h in col)) col[h] = i; });
@@ -2153,7 +2379,8 @@ function readTable_(name) {
   while (last > 0 && !header[last - 1]) last--;
   optional.forEach(function (h) {
     if (!(h in col)) {
-      sh.getRange(1, last + 1).setValue(h).setFontWeight('bold');
+      sheet_(name).getRange(1, last + 1).setValue(h).setFontWeight('bold');
+      markDirty_(name);
       header[last] = h;
       col[h] = last;
       last++;
@@ -2170,7 +2397,15 @@ function readTable_(name) {
     header.forEach(function (h, j) { if (h) obj[h] = r[j]; });
     rows.push(obj);
   }
-  return { sheet: sh, col: col, rows: rows, tz: ss_().getSpreadsheetTimeZone() };
+  return tableObj_(name, col, rows);
+}
+
+/** Objek tabel: sheet dibuka hanya kalau benar-benar ditulis (membuka sheet juga memakan waktu). */
+function tableObj_(name, col, rows) {
+  return {
+    name: name, col: col, rows: rows, tz: tz_(), _sh: null,
+    get sheet() { if (!this._sh) this._sh = sheet_(name); return this._sh; },
+  };
 }
 
 function appendRow_(table, obj) {
@@ -2179,11 +2414,13 @@ function appendRow_(table, obj) {
   for (let i = 0; i < width; i++) row.push('');
   Object.keys(obj).forEach(function (k) { row[table.col[k]] = cellValue_(obj[k]); });
   table.sheet.appendRow(row);
+  markDirty_(table.name);
   return table.sheet.getLastRow();
 }
 
 function setCell_(table, rowNum, key, value) {
   table.sheet.getRange(rowNum, table.col[key] + 1).setValue(cellValue_(value));
+  markDirty_(table.name);
 }
 
 /**
@@ -2196,9 +2433,10 @@ function cellValue_(v) {
   return v;
 }
 
-function ss_() { return SpreadsheetApp.getActiveSpreadsheet(); }
+function ss_() { return REQ.ss || (REQ.ss = SpreadsheetApp.getActiveSpreadsheet()); }
 
 function sheet_(name) {
+  if (REQ.sheets[name]) return REQ.sheets[name];
   let sh = ss_().getSheetByName(name);
   if (!sh && (name === SHEET.MATERI || name === QZ.SOAL || name === QZ.SESI || name === QZ.HASIL || name === QZ.JAWABAN)) {
     // Sheet Materi (versi 2) dan sheet kuis (versi 5) dibuat otomatis kalau belum ada.
@@ -2206,6 +2444,7 @@ function sheet_(name) {
     sh = ss_().getSheetByName(name);
   }
   if (!sh) fail_('Sheet "' + name + '" tidak ditemukan. Jalankan menu Absensi Training → Setup awal di Google Sheet.');
+  REQ.sheets[name] = sh;
   return sh;
 }
 
@@ -2216,8 +2455,11 @@ function sheet_(name) {
 
 function api_(fn) {
   try {
-    return { ok: true, data: fn() };
+    const data = fn();
+    commitDirty_();
+    return { ok: true, data: data };
   } catch (err) {
+    try { commitDirty_(); } catch (e2) { /* tetap laporkan error aslinya */ }
     console.error(err && err.stack ? err.stack : err);
     return { ok: false, error: String((err && err.message) || err) };
   }
@@ -2225,7 +2467,17 @@ function api_(fn) {
 
 function fail_(msg) { throw new Error(msg); }
 
-function props_() { return PropertiesService.getScriptProperties(); }
+/** Script Properties dengan ingatan per permintaan: setiap getProperty ke Google memakan waktu. */
+function props_() {
+  if (REQ.props) return REQ.props;
+  const real = PropertiesService.getScriptProperties();
+  const memo = {};
+  REQ.props = {
+    getProperty: function (k) { if (!(k in memo)) memo[k] = real.getProperty(k); return memo[k]; },
+    setProperty: function (k, v) { real.setProperty(k, v); memo[k] = String(v); return REQ.props; },
+  };
+  return REQ.props;
+}
 
 function ensureReady_() {
   if (!props_().getProperty('CODE_SECRET')) {
@@ -2249,7 +2501,7 @@ function withLock_(fn) {
   if (!lock.tryLock(20000)) fail_('Server sedang ramai. Tunggu beberapa detik lalu coba lagi.');
   try {
     const result = fn();
-    SpreadsheetApp.flush();
+    commitDirty_();
     return result;
   } finally {
     lock.releaseLock();
