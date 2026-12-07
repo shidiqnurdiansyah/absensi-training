@@ -2256,11 +2256,12 @@ function cachePutChunks_(key, values) {
 
 function cacheGetChunks_(key) {
   const c = cache_();
-  const head = c.get(key);
+  const first = c.getAll([key, key + ':0']); // kebanyakan sheet cukup satu potongan: satu panggilan
+  const head = first[key];
   if (!head) return null;
   const keys = [];
   for (let i = 0; i < +head; i++) keys.push(key + ':' + i);
-  const got = c.getAll(keys);
+  const got = +head > 1 ? c.getAll(keys) : first;
   let json = '';
   for (let i = 0; i < keys.length; i++) {
     if (got[keys[i]] === undefined || got[keys[i]] === null) return null;
@@ -2471,10 +2472,17 @@ function fail_(msg) { throw new Error(msg); }
 function props_() {
   if (REQ.props) return REQ.props;
   const real = PropertiesService.getScriptProperties();
-  const memo = {};
+  let all = null; // semua properti diambil sekali saja, saat pertama dibutuhkan
   REQ.props = {
-    getProperty: function (k) { if (!(k in memo)) memo[k] = real.getProperty(k); return memo[k]; },
-    setProperty: function (k, v) { real.setProperty(k, v); memo[k] = String(v); return REQ.props; },
+    getProperty: function (k) {
+      if (!all) all = real.getProperties() || {};
+      return k in all ? all[k] : null;
+    },
+    setProperty: function (k, v) {
+      real.setProperty(k, v);
+      if (all) all[k] = String(v);
+      return REQ.props;
+    },
   };
   return REQ.props;
 }
