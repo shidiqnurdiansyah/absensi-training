@@ -9,7 +9,7 @@
  *   1. Buat Google Sheet baru → Extensions → Apps Script.
  *   2. Tempel file ini ke Code.gs, simpan.
  *   3. Muat ulang Google Sheet → menu "Absensi Training" → "Setup awal",
- *      lalu buat password admin.
+ *      lalu buat akun admin (username + password).
  *   4. Deploy → New deployment → Web app
  *      Execute as: Me, Who has access: Anyone.
  *   5. Salin URL web app (berakhiran /exec) ke assets/config.js di repo GitHub.
@@ -17,7 +17,8 @@
  */
 
 const TZ = 'Asia/Jakarta';
-const API_VERSION = 3;
+const API_VERSION = 4;
+const MAX_PHOTO_MB = 4;
 const MAX_UPLOAD_MB = 20;
 const SESSION_SECONDS = 6 * 60 * 60;
 
@@ -26,18 +27,27 @@ const SHEET = { PESERTA: 'Peserta', ABSENSI: 'Absensi', TRAINING: 'Training', MA
 const HEADERS = {
   Peserta: ['ID Peserta', 'Waktu Daftar', 'Nama Lengkap', 'Email', 'No HP', 'Kantor Asal', 'ID Training', 'Nama Training'],
   Absensi: ['Tanggal', 'ID Peserta', 'Nama Lengkap', 'ID Training', 'Nama Training', 'Check-in', 'Check-out', 'Check-in oleh', 'Check-out oleh'],
-  Training: ['ID Training', 'Nama Training', 'Tanggal Mulai', 'Tanggal Selesai', 'Aktif'],
+  Training: ['ID Training', 'Nama Training', 'Tanggal Mulai', 'Tanggal Selesai', 'Aktif', 'Status', 'Catatan', 'Link Report'],
   Materi: ['ID Materi', 'Waktu Upload', 'ID Training', 'Judul', 'Kategori', 'Keterangan', 'Jenis', 'Nama File', 'Tipe File', 'Ukuran (byte)', 'ID File Drive', 'Link', 'Bisa Diunduh Peserta'],
 };
 
-const KATEGORI = ['Materi', 'Modul lab', 'Tugas', 'Referensi', 'Dokumen internal'];
+const KATEGORI = ['Materi', 'Modul lab', 'Tugas', 'Referensi', 'Foto kegiatan', 'Dokumen internal'];
+const FOTO = 'Foto kegiatan';
+
+// Kolom yang ditambahkan di versi baru: dibuat otomatis di sheet lama.
+const OPTIONAL_HEADERS = { Training: ['Status', 'Catatan', 'Link Report'] };
+
+const STATUS_BERJALAN = 'Berjalan';
+const STATUS_SELESAI = 'Selesai';
+const ROLE_ADMIN = 'Admin';
+const ROLE_TRAINER = 'Trainer';
 
 const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 
 const BY_PARTICIPANT = 'Peserta (QR)';
 const BY_TRAINER = 'Trainer';
-const SESSION_EXPIRED = 'Sesi admin berakhir. Masuk lagi dengan password.';
+const SESSION_EXPIRED = 'Sesi admin berakhir. Masuk lagi dengan username dan password.';
 const DRIVE_ROOT_NAME = 'Absensi Training - File Training';
 const UMUM_FOLDER_NAME = 'Umum (semua training)';
 
@@ -59,18 +69,30 @@ const ROUTES = {
   materials:   function (r) { return myMaterials_(r.pid); },
 
   // Dashboard trainer
-  adminLogin:  function (r) { return adminLogin_(r.password); },
+  adminLogin:  function (r) { return adminLogin_(r.username, r.password); },
   adminLogout: function (r) { return adminLogout_(r.token); },
-  dashboard:   function (r) { requireAdmin_(r.token); return dashboard_(r.date); },
+  dashboard:   function (r) { return dashboard_(r.date, requireAdmin_(r.token)); },
   addTraining: function (r) { requireAdmin_(r.token); return addTraining_(r.form); },
-  setTrainingActive: function (r) { requireAdmin_(r.token); return setTrainingActive_(r.id, r.active); },
+  setTrainingActive: function (r) { requireAdmin_(r.token); return setTrainingStatus_(r.id, r.active ? STATUS_BERJALAN : STATUS_SELESAI); },
+  setTrainingStatus: function (r) { requireAdmin_(r.token); return setTrainingStatus_(r.id, r.status); },
+  saveTrainingNotes: function (r) { requireAdmin_(r.token); return saveTrainingNotes_(r.id, r.notes); },
   setRequireCode:    function (r) { requireAdmin_(r.token); return setRequireCode_(r.on); },
-  mark:        function (r) { requireAdmin_(r.token); return adminMark_(r.pid, r.type); },
+  mark:        function (r) { return adminMark_(r.pid, r.type, requireAdmin_(r.token)); },
   upload:      function (r) { requireAdmin_(r.token); return upload_(r); },
   addLink:     function (r) { requireAdmin_(r.token); return addLink_(r); },
   setMaterialVisible: function (r) { requireAdmin_(r.token); return setMaterialVisible_(r.id, r.visible); },
   deleteMaterial:     function (r) { requireAdmin_(r.token); return deleteMaterial_(r.id); },
   syncDrive:   function (r) { requireAdmin_(r.token); return syncDrive_(); },
+  report:      function (r) { requireAdmin_(r.token); return report_(r.trainingId); },
+  photo:       function (r) { requireAdmin_(r.token); return photo_(r.id); },
+  reportDoc:   function (r) { return reportDoc_(r.trainingId, requireAdmin_(r.token)); },
+
+  // Akun trainer
+  accounts:    function (r) { requireRole_(requireAdmin_(r.token), ROLE_ADMIN); return listAccounts_(); },
+  addAccount:  function (r) { requireRole_(requireAdmin_(r.token), ROLE_ADMIN); return addAccount_(r.form); },
+  resetAccountPassword: function (r) { requireRole_(requireAdmin_(r.token), ROLE_ADMIN); return resetAccountPassword_(r.username, r.password); },
+  deleteAccount: function (r) { return deleteAccount_(r.username, requireRole_(requireAdmin_(r.token), ROLE_ADMIN)); },
+  changeMyPassword: function (r) { return changeMyPassword_(requireAdmin_(r.token), r.oldPassword, r.newPassword); },
 };
 
 function doPost(e) {
@@ -102,7 +124,7 @@ function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu('Absensi Training')
     .addItem('Setup awal', 'setupAwal')
-    .addItem('Ganti password admin', 'gantiPasswordAdmin')
+    .addItem('Atur akun admin', 'aturAkunAdmin')
     .addToUi();
 }
 
@@ -116,39 +138,57 @@ function setupAwal() {
   if (!props.getProperty('REQUIRE_CODE')) props.setProperty('REQUIRE_CODE', '1');
   const folder = rootFolder_();
 
-  if (!props.getProperty('ADMIN_PASS_HASH')) {
-    if (!promptPassword_(ui)) {
-      ui.alert('Setup belum selesai', 'Password admin belum dibuat. Jalankan lagi menu Absensi Training → Setup awal.', ui.ButtonSet.OK);
+  if (!accounts_().length) {
+    if (!promptAccount_(ui, true)) {
+      ui.alert('Setup belum selesai', 'Akun admin belum dibuat. Jalankan lagi menu Absensi Training → Setup awal.', ui.ButtonSet.OK);
       return;
     }
   }
   ui.alert(
     'Setup selesai',
-    'Sheet Peserta, Absensi, Training, dan Materi sudah siap. File materi akan disimpan di folder Google Drive "' + folder.getName() + '".\n\n' +
+    'Sheet Peserta, Absensi, Training, dan Materi sudah siap, begitu juga akun admin. File materi akan disimpan di folder Google Drive "' + folder.getName() + '".\n\n' +
     'Langkah berikutnya: di Apps Script pilih Deploy → New deployment → Web app ' +
     '(Execute as: Me, Who has access: Anyone), lalu salin URL-nya ke assets/config.js di repo GitHub.',
     ui.ButtonSet.OK
   );
 }
 
-function gantiPasswordAdmin() {
-  promptPassword_(SpreadsheetApp.getUi());
+function aturAkunAdmin() {
+  promptAccount_(SpreadsheetApp.getUi(), false);
 }
 
-function promptPassword_(ui) {
-  const res = ui.prompt(
-    'Password admin dashboard',
-    'Buat password untuk membuka dashboard trainer. Minimal 8 karakter, campur huruf dan angka.',
+/** Nama lama menu, tetap ada supaya menu di sheet yang belum dimuat ulang tidak error. */
+function gantiPasswordAdmin() {
+  aturAkunAdmin();
+}
+
+function promptAccount_(ui, first) {
+  const r1 = ui.prompt(
+    first ? 'Buat akun admin dashboard' : 'Atur akun admin',
+    first
+      ? 'Username untuk login dashboard (huruf kecil, angka, titik, minus; 3–30 karakter).'
+      : 'Username yang mau diatur. Kalau belum ada, dibuat akun Admin baru. Kalau sudah ada, password-nya diganti dan perannya jadi Admin.',
     ui.ButtonSet.OK_CANCEL
   );
-  if (res.getSelectedButton() !== ui.Button.OK) return false;
-  const pw = String(res.getResponseText() || '').trim();
-  if (pw.length < 8) {
-    ui.alert('Password minimal 8 karakter. Ulangi lewat menu Absensi Training → Ganti password admin.');
+  if (r1.getSelectedButton() !== ui.Button.OK) return false;
+  const username = normUsername_(r1.getResponseText());
+  if (!validUsername_(username)) {
+    ui.alert('Username hanya boleh huruf kecil, angka, titik, minus, atau garis bawah, 3–30 karakter.');
     return false;
   }
-  props_().setProperty('ADMIN_PASS_HASH', passHash_(pw));
-  ui.alert('Password admin tersimpan. Sesi dashboard yang sedang terbuka tetap berlaku sampai keluar atau 6 jam.');
+  const r2 = ui.prompt('Password untuk ' + username, 'Minimal 8 karakter, campur huruf dan angka.', ui.ButtonSet.OK_CANCEL);
+  if (r2.getSelectedButton() !== ui.Button.OK) return false;
+  const pw = String(r2.getResponseText() || '').trim();
+  if (pw.length < 8) {
+    ui.alert('Password minimal 8 karakter. Ulangi lewat menu Absensi Training → Atur akun admin.');
+    return false;
+  }
+  const list = accounts_();
+  const acc = list.filter(function (a) { return a.u === username; })[0];
+  if (acc) { setPassword_(acc, pw); acc.role = ROLE_ADMIN; }
+  else list.push(newAccount_(username, username, ROLE_ADMIN, pw));
+  saveAccounts_(list);
+  ui.alert('Akun "' + username + '" siap dipakai. Login dashboard dengan username dan password ini.');
   return true;
 }
 
@@ -277,21 +317,34 @@ function myMaterials_(pid) {
  * Admin: sesi
  * ================================================================= */
 
-function adminLogin_(password) {
+function adminLogin_(username, password) {
   ensureReady_();
   const cache = CacheService.getScriptCache();
   const fails = Number(cache.get('loginFails') || 0);
-  if (fails >= 30) fail_('Terlalu banyak percobaan password yang salah. Tunggu 15 menit lalu coba lagi.');
-  const stored = props_().getProperty('ADMIN_PASS_HASH');
-  if (!stored) fail_('Password admin belum dibuat. Buka Google Sheet → menu Absensi Training → Setup awal.');
-  if (!password || passHash_(String(password)) !== stored) {
+  if (fails >= 30) fail_('Terlalu banyak percobaan login yang salah. Tunggu 15 menit lalu coba lagi.');
+  const u = normUsername_(username);
+  let list = accounts_();
+  let acc = list.filter(function (a) { return a.u === u; })[0];
+  const legacy = props_().getProperty('ADMIN_PASS_HASH');
+  if (!list.length && u === 'admin' && legacy && password && passHash_(String(password)) === legacy) {
+    // Peralihan dari versi lama yang hanya memakai password: username "admin" + password lama.
+    acc = newAccount_('admin', 'Admin', ROLE_ADMIN, String(password));
+    list = [acc];
+    saveAccounts_(list);
+  }
+  if (!list.length) fail_('Belum ada akun admin. Buka Google Sheet → menu Absensi Training → Setup awal.');
+  if (!acc || !checkPassword_(acc, password)) {
     cache.put('loginFails', String(fails + 1), 900);
     Utilities.sleep(800);
-    fail_('Password salah.');
+    fail_('Username atau password salah.');
   }
+  return { token: newSession_(acc), me: publicAccount_(acc) };
+}
+
+function newSession_(acc) {
   const token = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
-  cache.put('adm:' + token, '1', SESSION_SECONDS);
-  return { token: token };
+  CacheService.getScriptCache().put('adm:' + token, JSON.stringify({ u: acc.u, v: acc.v }), SESSION_SECONDS);
+  return token;
 }
 
 function adminLogout_(token) {
@@ -299,12 +352,122 @@ function adminLogout_(token) {
   return true;
 }
 
+/** Memeriksa sesi dan mengembalikan akun yang sedang login: { u, name, role }. */
 function requireAdmin_(token) {
   ensureReady_();
   const key = 'adm:' + String(token || '');
   const cache = CacheService.getScriptCache();
-  if (!token || !cache.get(key)) fail_(SESSION_EXPIRED);
-  cache.put(key, '1', SESSION_SECONDS); // sesi diperpanjang selama dipakai
+  const raw = token ? cache.get(key) : null;
+  if (!raw) fail_(SESSION_EXPIRED);
+  let sess = null;
+  try { sess = JSON.parse(raw); } catch (err) { sess = null; }
+  const acc = sess && sess.u ? accounts_().filter(function (a) { return a.u === sess.u; })[0] : null;
+  if (!acc || acc.v !== sess.v) {
+    cache.remove(key);
+    fail_(SESSION_EXPIRED);
+  }
+  cache.put(key, raw, SESSION_SECONDS); // sesi diperpanjang selama dipakai
+  return { u: acc.u, name: acc.name, role: acc.role };
+}
+
+function requireRole_(sess, role) {
+  if (!sess || sess.role !== role) fail_('Hanya akun Admin yang bisa melakukan ini.');
+  return sess;
+}
+
+
+/* =================================================================
+ * Akun trainer (disimpan di Script Properties, bukan di sheet)
+ * ================================================================= */
+
+function accounts_() {
+  try {
+    const v = JSON.parse(props_().getProperty('ACCOUNTS') || '[]');
+    return Array.isArray(v) ? v : [];
+  } catch (err) { return []; }
+}
+
+function saveAccounts_(list) { props_().setProperty('ACCOUNTS', JSON.stringify(list)); }
+
+function newAccount_(u, name, role, pw) {
+  const a = {
+    u: u, name: name || u, role: role === ROLE_ADMIN ? ROLE_ADMIN : ROLE_TRAINER,
+    created: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'), v: 0,
+  };
+  setPassword_(a, pw);
+  return a;
+}
+
+function setPassword_(a, pw) {
+  a.salt = Utilities.getUuid();
+  a.hash = hash_((props_().getProperty('CODE_SECRET') || '') + ':' + a.salt + ':' + String(pw));
+  a.v = (a.v || 0) + 1; // sesi lama akun ini otomatis berakhir
+}
+
+function checkPassword_(a, pw) {
+  return !!pw && a.hash === hash_((props_().getProperty('CODE_SECRET') || '') + ':' + a.salt + ':' + String(pw));
+}
+
+function publicAccount_(a) { return { username: a.u, name: a.name, role: a.role, created: a.created }; }
+function normUsername_(u) { return String(u || '').trim().toLowerCase(); }
+function validUsername_(u) { return /^[a-z0-9._-]{3,30}$/.test(u); }
+
+function listAccounts_() { return accounts_().map(publicAccount_); }
+
+function addAccount_(f) {
+  f = f || {};
+  const u = normUsername_(f.username);
+  const name = clean_(f.name, 60) || u;
+  const pw = String(f.password || '');
+  if (!validUsername_(u)) fail_('Username hanya boleh huruf kecil, angka, titik, minus, atau garis bawah, 3–30 karakter.');
+  if (pw.length < 8) fail_('Password awal minimal 8 karakter.');
+  return withLock_(function () {
+    const list = accounts_();
+    if (list.some(function (a) { return a.u === u; })) fail_('Username "' + u + '" sudah dipakai.');
+    const a = newAccount_(u, name, f.role, pw);
+    list.push(a);
+    saveAccounts_(list);
+    return publicAccount_(a);
+  });
+}
+
+function resetAccountPassword_(username, pw) {
+  const u = normUsername_(username);
+  if (String(pw || '').length < 8) fail_('Password baru minimal 8 karakter.');
+  return withLock_(function () {
+    const list = accounts_();
+    const a = list.filter(function (x) { return x.u === u; })[0];
+    if (!a) fail_('Akun tidak ditemukan.');
+    setPassword_(a, String(pw));
+    saveAccounts_(list);
+    return publicAccount_(a);
+  });
+}
+
+function deleteAccount_(username, sess) {
+  const u = normUsername_(username);
+  if (u === sess.u) fail_('Akun yang sedang kamu pakai tidak bisa dihapus.');
+  return withLock_(function () {
+    const list = accounts_();
+    const a = list.filter(function (x) { return x.u === u; })[0];
+    if (!a) fail_('Akun tidak ditemukan.');
+    const rest = list.filter(function (x) { return x.u !== u; });
+    if (!rest.some(function (x) { return x.role === ROLE_ADMIN; })) fail_('Harus ada minimal satu akun Admin.');
+    saveAccounts_(rest);
+    return { username: u };
+  });
+}
+
+function changeMyPassword_(sess, oldPw, newPw) {
+  if (String(newPw || '').length < 8) fail_('Password baru minimal 8 karakter.');
+  return withLock_(function () {
+    const list = accounts_();
+    const a = list.filter(function (x) { return x.u === sess.u; })[0];
+    if (!a || !checkPassword_(a, oldPw)) fail_('Password lama salah.');
+    setPassword_(a, String(newPw));
+    saveAccounts_(list);
+    return { token: newSession_(a) };
+  });
 }
 
 
@@ -312,7 +475,7 @@ function requireAdmin_(token) {
  * Admin: data dashboard
  * ================================================================= */
 
-function dashboard_(date) {
+function dashboard_(date, sess) {
   const today = today_();
   const d = isDate_(date) ? String(date) : today;
   const tmap = trainingMap_();
@@ -322,6 +485,7 @@ function dashboard_(date) {
   let folderUrl = '';
   try { folderUrl = rootFolder_().getUrl(); } catch (err) { folderUrl = ''; }
   return {
+    me: { username: sess.u, name: sess.name, role: sess.role },
     today: today,
     todayLabel: dateLabel_(today),
     date: d,
@@ -333,7 +497,9 @@ function dashboard_(date) {
     maxUploadMb: MAX_UPLOAD_MB,
     categories: KATEGORI,
     serverTime: Utilities.formatDate(new Date(), TZ, 'HH:mm'),
-    trainings: trainings_().map(function (t) { return { id: t.id, name: t.name, start: t.start, end: t.end, active: t.active }; }),
+    trainings: trainings_().map(function (t) {
+      return { id: t.id, name: t.name, start: t.start, end: t.end, active: t.active, status: t.status, reportUrl: t.reportUrl };
+    }),
     participants: participants_().map(function (p) {
       const t = tmap[p.trainingId];
       return {
@@ -368,19 +534,33 @@ function addTraining_(form) {
     let n = table.rows.length + 1;
     let id;
     do { id = 'TR' + String(n).padStart(3, '0'); n++; } while (ids.indexOf(id) > -1);
-    const row = appendRow_(table, { 'ID Training': id, 'Nama Training': name, 'Tanggal Mulai': start, 'Tanggal Selesai': end, 'Aktif': true });
+    const row = appendRow_(table, { 'ID Training': id, 'Nama Training': name, 'Tanggal Mulai': start, 'Tanggal Selesai': end, 'Aktif': true, 'Status': STATUS_BERJALAN });
     table.sheet.getRange(row, table.col['Aktif'] + 1).insertCheckboxes().setValue(true);
-    return { id: id, name: name, start: start, end: end, active: true };
+    return { id: id, name: name, start: start, end: end, active: true, status: STATUS_BERJALAN };
   });
 }
 
-function setTrainingActive_(id, active) {
+function setTrainingStatus_(id, status) {
+  if (status !== STATUS_BERJALAN && status !== STATUS_SELESAI) fail_('Status training tidak dikenal.');
   return withLock_(function () {
     const table = readTable_(SHEET.TRAINING);
     const row = table.rows.filter(function (r) { return str_(r['ID Training']) === String(id); })[0];
     if (!row) fail_('Training tidak ditemukan. Muat ulang dashboard.');
-    setCell_(table, row._row, 'Aktif', !!active);
-    return { id: String(id), active: !!active };
+    setCell_(table, row._row, 'Status', status);
+    setCell_(table, row._row, 'Aktif', status === STATUS_BERJALAN);
+    return { id: String(id), status: status, active: status === STATUS_BERJALAN };
+  });
+}
+
+function saveTrainingNotes_(id, notes) {
+  const text = String(notes === null || notes === undefined ? '' : notes)
+    .replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').trim().slice(0, 3000);
+  return withLock_(function () {
+    const table = readTable_(SHEET.TRAINING);
+    const row = table.rows.filter(function (r) { return str_(r['ID Training']) === String(id); })[0];
+    if (!row) fail_('Training tidak ditemukan. Muat ulang dashboard.');
+    setCell_(table, row._row, 'Catatan', text);
+    return { id: String(id), notes: text };
   });
 }
 
@@ -389,13 +569,13 @@ function setRequireCode_(on) {
   return { requireCode: !!on };
 }
 
-function adminMark_(pid, type) {
+function adminMark_(pid, type, sess) {
   if (type !== 'in' && type !== 'out') fail_('Aksi tidak dikenal.');
   return withLock_(function () {
     const p = participantById_(pid);
     if (!p) fail_('Peserta tidak ditemukan. Muat ulang dashboard.');
     const t = trainingMap_()[p.trainingId] || { id: p.trainingId, name: p.trainingName };
-    return mark_(p, t, today_(), type, BY_TRAINER);
+    return mark_(p, t, today_(), type, BY_TRAINER + ': ' + sess.u);
   });
 }
 
@@ -618,6 +798,197 @@ function trainingFolder_(trainingId) {
 
 
 /* =================================================================
+ * Report training
+ * ================================================================= */
+
+function report_(trainingId) {
+  const t = trainingMap_()[clean_(trainingId, 40)];
+  if (!t) fail_('Pilih satu training untuk melihat report.');
+  const today = today_();
+  const people = participants_().filter(function (p) { return p.trainingId === t.id; })
+    .sort(function (a, b) { return a.name.localeCompare(b.name); });
+  const ids = {};
+  people.forEach(function (p) { ids[p.id] = true; });
+  const att = attendance_(null).rows.filter(function (a) { return ids[a.pid] && a.checkIn; });
+  const days = reportDays_(t, att);
+  const byKey = {};
+  att.forEach(function (a) { byKey[a.pid + '|' + a.date] = a; });
+  const elapsed = days.filter(function (d) { return d <= today; }).length;
+
+  const perDay = days.map(function () { return 0; });
+  let totalPresent = 0;
+  let full = 0;
+  const rows = people.map(function (p) {
+    let present = 0;
+    const cells = days.map(function (d, i) {
+      const a = byKey[p.id + '|' + d];
+      if (!a) return null;
+      present++;
+      perDay[i]++;
+      return { in: a.checkIn, out: a.checkOut };
+    });
+    totalPresent += present;
+    if (elapsed && present >= elapsed) full++;
+    return { name: p.name, office: p.office, days: cells, present: present };
+  });
+
+  const mats = materials_().filter(function (m) { return m.trainingId === t.id || (m.trainingId === '' && m.category !== FOTO); });
+  return {
+    training: { id: t.id, name: t.name, start: t.start, end: t.end, status: t.status, notes: t.notes, reportUrl: t.reportUrl },
+    generatedAt: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'),
+    today: today,
+    days: days.map(function (d, i) { return { date: d, label: 'Day-' + (i + 1), dateLabel: dateLabel_(d) }; }),
+    rows: rows,
+    perDay: perDay,
+    summary: {
+      participants: people.length,
+      days: days.length,
+      elapsedDays: elapsed,
+      attendanceRate: people.length && elapsed ? Math.round(totalPresent * 1000 / (people.length * elapsed)) / 10 : 0,
+      fullAttendance: full,
+    },
+    photos: mats.filter(function (m) { return m.category === FOTO && m.driveId && /^image\//.test(m.mimeType); })
+      .map(function (m) { return { id: m.id, title: m.title, description: m.description }; }),
+    materials: mats.filter(function (m) { return m.category !== FOTO && m.category !== 'Dokumen internal'; })
+      .map(function (m) { return { title: m.title, category: m.category, kind: m.kind, fileName: m.fileName, visible: m.visible }; }),
+  };
+}
+
+/** Hari training: hari kerja dalam periode, plus hari lain yang ada absensinya. */
+function reportDays_(t, att) {
+  const seen = {};
+  att.forEach(function (a) { seen[a.date] = true; });
+  const out = [];
+  if (isDate_(t.start) && isDate_(t.end) && t.end >= t.start) {
+    const all = [];
+    let d = ymdToUtc_(t.start);
+    const end = ymdToUtc_(t.end);
+    for (let i = 0; d <= end && i < 62; i++, d += 86400000) all.push(utcToYmd_(d));
+    all.forEach(function (x) {
+      const dow = new Date(ymdToUtc_(x)).getUTCDay();
+      if ((dow !== 0 && dow !== 6) || seen[x]) out.push(x);
+    });
+    if (!out.length) Array.prototype.push.apply(out, all);
+  }
+  Object.keys(seen).forEach(function (x) { if (out.indexOf(x) < 0) out.push(x); });
+  return out.sort();
+}
+
+function ymdToUtc_(ymd) { const m = ymd.split('-'); return Date.UTC(+m[0], +m[1] - 1, +m[2]); }
+function utcToYmd_(ms) { return new Date(ms).toISOString().slice(0, 10); }
+
+/** Foto kegiatan untuk ditampilkan di halaman report (file tetap privat di Drive). */
+function photo_(id) {
+  const m = materials_().filter(function (x) { return x.id === String(id); })[0];
+  if (!m || !m.driveId || m.category !== FOTO) fail_('Foto tidak ditemukan.');
+  let file;
+  try { file = DriveApp.getFileById(m.driveId); } catch (err) { fail_('File foto di Google Drive tidak ditemukan.'); }
+  if (file.getSize() > MAX_PHOTO_MB * 1024 * 1024) fail_('Foto lebih dari ' + MAX_PHOTO_MB + ' MB, buka langsung di Google Drive.');
+  const blob = file.getBlob();
+  return { id: m.id, mimeType: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes()) };
+}
+
+/** Membuat report sebagai Google Docs di folder training, lalu menyimpan link-nya di sheet Training. */
+function reportDoc_(trainingId, sess) {
+  const r = report_(trainingId);
+  const t = r.training;
+  const doc = DocumentApp.create('Report Training - ' + t.name + ' - ' + r.generatedAt.slice(0, 10));
+  const body = doc.getBody();
+  const H = DocumentApp.ParagraphHeading;
+  if (r.days.length > 6) body.setPageWidth(842).setPageHeight(595); // A4 mendatar untuk banyak hari
+  body.setMarginTop(42).setMarginBottom(42).setMarginLeft(48).setMarginRight(48);
+  const contentWidth = body.getPageWidth() - 96;
+
+  const first = body.getParagraphs()[0];
+  first.setText('Report Training');
+  first.setHeading(H.TITLE);
+  body.appendParagraph(t.name).setHeading(H.HEADING1);
+  body.appendParagraph(periodText_(t) + 'Status: ' + t.status + '.');
+
+  body.appendParagraph('Ringkasan').setHeading(H.HEADING2);
+  [
+    'Jumlah peserta: ' + r.summary.participants + ' orang',
+    'Jumlah hari training: ' + r.summary.days + ' hari' + (r.summary.elapsedDays < r.summary.days ? ' (' + r.summary.elapsedDays + ' sudah berjalan)' : ''),
+    'Rata-rata kehadiran: ' + String(r.summary.attendanceRate).replace('.', ',') + '%',
+    'Hadir penuh: ' + r.summary.fullAttendance + ' peserta',
+  ].forEach(function (line) { body.appendListItem(line).setGlyphType(DocumentApp.GlyphType.BULLET); });
+
+  if (t.notes) {
+    body.appendParagraph('Catatan trainer').setHeading(H.HEADING2);
+    t.notes.split('\n').forEach(function (line) { body.appendParagraph(line); });
+  }
+
+  body.appendParagraph('Rekap kehadiran').setHeading(H.HEADING2);
+  if (r.rows.length) {
+    const head = ['No', 'Nama', 'Kantor asal'].concat(r.days.map(function (d) { return d.label + '\n' + shortDateId_(d.date); }), ['Hadir']);
+    const cells = [head];
+    r.rows.forEach(function (row, i) {
+      cells.push([String(i + 1), row.name, row.office].concat(row.days.map(function (c) {
+        return c ? '✓ ' + c.in + (c.out ? '–' + c.out : '') : '–';
+      }), [row.present + '/' + r.summary.elapsedDays]));
+    });
+    cells.push(['', 'Jumlah hadir', ''].concat(r.perDay.map(String), ['']));
+    const table = body.appendTable(cells);
+    table.editAsText().setFontSize(9);
+    const headRow = table.getRow(0);
+    for (let c = 0; c < headRow.getNumCells(); c++) headRow.getCell(c).setBackgroundColor('#DCE8F7').editAsText().setBold(true);
+    table.getRow(cells.length - 1).editAsText().setBold(true);
+  } else {
+    body.appendParagraph('Belum ada peserta terdaftar di training ini.');
+  }
+
+  if (r.photos.length) {
+    body.appendParagraph('Foto kegiatan').setHeading(H.HEADING2);
+    const ms = materials_();
+    r.photos.slice(0, 30).forEach(function (ph) {
+      const m = ms.filter(function (x) { return x.id === ph.id; })[0];
+      try {
+        const img = body.appendParagraph('').appendInlineImage(DriveApp.getFileById(m.driveId).getBlob());
+        const w = img.getWidth(), h = img.getHeight();
+        const max = Math.min(contentWidth, 460);
+        if (w > max) { img.setWidth(max); img.setHeight(Math.round(h * max / w)); }
+        body.appendParagraph(ph.title + (ph.description ? ': ' + ph.description : '')).editAsText().setItalic(true).setFontSize(9);
+      } catch (err) {
+        body.appendParagraph('Foto "' + ph.title + '" tidak bisa disisipkan.');
+      }
+    });
+  }
+
+  if (r.materials.length) {
+    body.appendParagraph('Materi yang dibagikan').setHeading(H.HEADING2);
+    r.materials.forEach(function (m) {
+      body.appendListItem(m.title + ' (' + m.category + (m.kind === 'Link' ? ', link' : '') + ')').setGlyphType(DocumentApp.GlyphType.BULLET);
+    });
+  }
+
+  body.appendParagraph('Dibuat dari dashboard Absensi Training oleh ' + sess.name + ' pada ' + r.generatedAt + '.')
+    .editAsText().setFontSize(9).setForegroundColor('#4B5E74');
+  doc.saveAndClose();
+
+  const file = DriveApp.getFileById(doc.getId());
+  try { file.moveTo(trainingFolder_(t.id)); } catch (err) { /* tetap di folder utama Drive */ }
+  const url = doc.getUrl();
+  withLock_(function () {
+    const table = readTable_(SHEET.TRAINING);
+    const row = table.rows.filter(function (x) { return str_(x['ID Training']) === t.id; })[0];
+    if (row) setCell_(table, row._row, 'Link Report', url);
+  });
+  return { url: url, name: doc.getName() };
+}
+
+function periodText_(t) {
+  if (t.start && t.end) return 'Periode ' + dateLabel_(t.start) + ' sampai ' + dateLabel_(t.end) + '. ';
+  if (t.start) return 'Mulai ' + dateLabel_(t.start) + '. ';
+  return '';
+}
+
+function shortDateId_(ymd) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd || '');
+  return m ? (+m[3]) + ' ' + BULAN[+m[2] - 1].slice(0, 3) : ymd;
+}
+
+
+/* =================================================================
  * Logika absensi
  * ================================================================= */
 
@@ -641,7 +1012,7 @@ function mark_(p, t, date, type, by) {
   }
 
   if (!row || !row.checkIn) {
-    fail_(by === BY_TRAINER
+    fail_(by.indexOf(BY_TRAINER) === 0
       ? 'Peserta ini belum check-in hari ini. Check-in dulu, baru check-out.'
       : 'Kamu belum check-in hari ini. Check-in dulu, baru check-out.');
   }
@@ -678,9 +1049,18 @@ function trainings_() {
       name: str_(r['Nama Training']),
       start: str_(r['Tanggal Mulai'], t.tz),
       end: str_(r['Tanggal Selesai'], t.tz),
-      active: bool_(r['Aktif']),
+      active: activeOf_(r),
+      status: activeOf_(r) ? STATUS_BERJALAN : STATUS_SELESAI,
+      notes: str_(r['Catatan']),
+      reportUrl: str_(r['Link Report']),
     };
   }).filter(function (x) { return x.id && x.name; });
+}
+
+/** Kolom Status menentukan; sheet lama yang belum punya Status memakai centang Aktif. */
+function activeOf_(r) {
+  const status = str_(r['Status']);
+  return status ? status === STATUS_BERJALAN : bool_(r['Aktif']);
 }
 
 function trainingMap_() {
@@ -739,6 +1119,17 @@ function readTable_(name) {
   const header = (values[0] || []).map(function (h) { return String(h).trim(); });
   const col = {};
   header.forEach(function (h, i) { if (h && !(h in col)) col[h] = i; });
+  const optional = OPTIONAL_HEADERS[name] || [];
+  let last = header.length;
+  while (last > 0 && !header[last - 1]) last--;
+  optional.forEach(function (h) {
+    if (!(h in col)) {
+      sh.getRange(1, last + 1).setValue(h).setFontWeight('bold');
+      header[last] = h;
+      col[h] = last;
+      last++;
+    }
+  });
   HEADERS[name].forEach(function (h) {
     if (!(h in col)) fail_('Kolom "' + h + '" di sheet ' + name + ' tidak ditemukan. Kembalikan judul kolomnya seperti semula.');
   });

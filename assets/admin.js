@@ -1,20 +1,26 @@
-/* Dashboard trainer: sidebar, kelas (kursi/port), daftar hadir, materi, kontak, training. */
+/* Dashboard trainer: sidebar, kelas (kursi/port), daftar hadir, materi, kontak, training, report, akun. */
 (function () {
   var api = App.api, $ = App.$, el = App.el;
   var KEY_TOKEN = 'absensiTraining.adminToken';
   var KEY_TRAINING = 'absensiTraining.adminTraining';
+  var KEY_USER = 'absensiTraining.adminUser';
   var POLL_MS = 30000;
   var VIEWS = {
     kelas: 'Kelas hari ini',
     hadir: 'Daftar hadir',
     materi: 'Materi & file',
     kontak: 'Buku kontak',
-    training: 'Training'
+    training: 'Training',
+    report: 'Report training',
+    akun: 'Akun'
   };
 
   var token = '';
   var data = null;
   var state = { training: null, date: '', view: 'kelas', hadirFilter: 'all', hadirSearch: '', search: '', matSearch: '', drawerPid: null };
+  var me = null;          // akun yang sedang login
+  var report = null;      // data report yang sedang dibuka
+  var photoCache = {};    // id foto -> data URL
   var loading = false;
   var pollTimer = null;
   var lastQrUrl = '';
@@ -45,16 +51,19 @@
 
   $('login-form').addEventListener('submit', async function (ev) {
     ev.preventDefault();
+    var user = $('username').value.trim();
     var pw = $('password').value;
     var err = $('login-error');
     App.setMsg(err, '');
-    if (!pw) { App.setMsg(err, 'Isi password admin.'); return; }
+    if (!user || !pw) { App.setMsg(err, 'Isi username dan password.'); (user ? $('password') : $('username')).focus(); return; }
     $('login-submit').disabled = true;
     $('login-submit').textContent = 'Memeriksa…';
     try {
-      var res = await api('adminLogin', { password: pw });
+      var res = await api('adminLogin', { username: user, password: pw });
       token = res.token;
+      me = res.me;
       App.session.set(KEY_TOKEN, token);
+      App.local.set(KEY_USER, res.me.username);
       $('password').value = '';
       startApp();
     } catch (e) {
@@ -75,7 +84,11 @@
     $('app').hidden = true;
     $('login').hidden = false;
     App.setMsg($('login-error'), message || '');
-    $('password').focus();
+    me = null;
+    report = null;
+    photoCache = {};
+    $('password').value = '';
+    ($('username').value ? $('password') : $('username')).focus();
   }
 
   function startApp() {
@@ -108,6 +121,8 @@
     $('date-control').hidden = !(name === 'kelas' || name === 'hadir');
     closeRail();
     window.scrollTo(0, 0);
+    if (data && name === 'report') loadReport();
+    if (data && name === 'akun') renderAkun();
   }
 
   window.addEventListener('hashchange', function () { if (token) showView(viewFromHash()); });
@@ -183,6 +198,8 @@
 
   function render() {
     chooseTraining();
+    me = data.me || me;
+    renderMe();
     var isToday = data.date === data.today;
     $('bar-date').textContent = data.todayLabel + (isToday ? '' : '. Menampilkan data ' + data.dateLabel + '.');
     $('f-date').value = data.date;
@@ -214,6 +231,8 @@
     renderQr();
     updateProjector(people, counts);
     if (state.drawerPid) renderDrawer();
+    if (state.view === 'akun') renderAkun();
+    if (state.view === 'report' && (!report || report.training.id !== state.training)) loadReport();
   }
 
   function renderRail(people, counts) {
@@ -224,6 +243,15 @@
     $('n-materi').textContent = String(data.materials.length);
     $('n-kontak').textContent = String(data.participants.length);
     $('n-training').textContent = String(data.trainings.filter(function (t) { return t.active; }).length);
+    $('n-report').textContent = String(data.trainings.filter(function (t) { return !t.active; }).length || '');
+  }
+
+  function renderMe() {
+    if (!me) return;
+    var line = $('rail-me');
+    line.textContent = '';
+    line.appendChild(el('b', { text: me.name }));
+    line.appendChild(document.createTextNode(me.username + ', ' + me.role));
   }
 
   function renderTrainingSelect() {
@@ -328,7 +356,9 @@
 
   function timeCell(time, by) {
     if (!time) return el('td', { className: 'muted', text: '–' });
-    return el('td', { className: 'time' }, [time, by === 'Trainer' ? el('small', { text: 'manual' }) : null]);
+    var manual = String(by || '').indexOf('Trainer') === 0;
+    var who = manual && by.indexOf(': ') > -1 ? 'manual, ' + by.split(': ')[1] : 'manual';
+    return el('td', { className: 'time' }, [time, manual ? el('small', { text: who }) : null]);
   }
 
   function markButton(p, type, label) {
@@ -456,34 +486,39 @@
     var body = $('training-body');
     body.textContent = '';
     if (!data.trainings.length) {
-      body.appendChild(el('tr', { className: 'empty-row' }, [el('td', { colspan: '5', text: 'Belum ada training. Tambahkan lewat form di atas.' })]));
+      body.appendChild(el('tr', { className: 'empty-row' }, [el('td', { colspan: '6', text: 'Belum ada training. Tambahkan lewat form di atas.' })]));
       return;
     }
     var counts = {};
     data.participants.forEach(function (p) { counts[p.trainingId] = (counts[p.trainingId] || 0) + 1; });
     data.trainings.forEach(function (t) {
-      var box = el('input', {
-        type: 'checkbox', 'aria-label': 'Buka ' + t.name + ' untuk peserta',
+      var sel = el('select', {
+        className: 'status-select', 'aria-label': 'Status ' + t.name,
         on: { change: async function () {
-          var cb = this;
-          cb.disabled = true;
+          var box = this;
+          var status = box.value;
+          box.disabled = true;
           try {
-            await call('setTrainingActive', { id: t.id, active: cb.checked });
-            toast(t.name + (cb.checked ? ' dibuka untuk peserta.' : ' ditutup. Peserta tidak bisa daftar atau absen lagi.'));
+            await call('setTrainingStatus', { id: t.id, status: status });
+            toast(status === 'Selesai'
+              ? t.name + ' ditandai selesai. Peserta tidak bisa absen lagi, dan report-nya siap dibuat.'
+              : t.name + ' berjalan lagi dan muncul di form pendaftaran.');
             await load(true);
           } catch (e) {
-            cb.checked = !cb.checked;
+            box.value = t.status;
             toast(e.message, true);
-          } finally { cb.disabled = false; }
+          } finally { box.disabled = false; }
         } }
-      });
-      box.checked = t.active;
+      }, [el('option', { value: 'Berjalan', text: 'Berjalan' }), el('option', { value: 'Selesai', text: 'Selesai' })]);
+      sel.value = t.status || (t.active ? 'Berjalan' : 'Selesai');
       body.appendChild(el('tr', null, [
         el('td', { className: 'muted', text: t.id }),
         el('td', null, [el('strong', { text: t.name })]),
         el('td', { className: 'muted', text: period(t) }),
         el('td', { text: String(counts[t.id] || 0) }),
-        el('td', null, [el('label', { className: 'check' }, [box, t.active ? 'Dibuka' : 'Ditutup'])])
+        el('td', null, [sel]),
+        el('td', null, [el('a', { className: 'btn btn-ghost btn-small', href: '#report', text: 'Lihat report', 'aria-label': 'Lihat report ' + t.name,
+          on: { click: function () { pickTraining(t.id); } } })])
       ]));
     });
   }
@@ -722,6 +757,13 @@
     $('u-training').dataset.touched = '';
     render();
   });
+
+  function pickTraining(id) {
+    state.training = id;
+    App.local.set(KEY_TRAINING, id);
+    $('u-training').dataset.touched = '';
+    if (data) render();
+  }
   $('f-date').addEventListener('change', function () {
     state.date = this.value && this.value !== data.today ? this.value : '';
     load();
@@ -830,9 +872,314 @@
     } finally { $('t-submit').disabled = false; }
   });
 
+  /* ---------- Report ---------- */
+
+  async function loadReport() {
+    var id = state.training;
+    var hint = $('report-hint');
+    var pick = $('report-pick');
+    pick.textContent = '';
+    if (!id) {
+      report = null;
+      $('report').hidden = true;
+      $('report-actions').hidden = true;
+      $('report-edit').hidden = true;
+      App.setMsg(hint, data.trainings.length ? 'Pilih training yang mau dibuatkan report:' : 'Belum ada training. Tambahkan dulu di menu Training.');
+      data.trainings.slice().sort(function (a, b) { return a.active - b.active; }).forEach(function (t) {
+        pick.appendChild(el('button', { type: 'button', className: 'chip', on: { click: function () { pickTraining(t.id); } } }, [
+          el('span', { className: 'led' + (t.active ? ' on' : ''), 'aria-hidden': 'true' }), t.name + ' ', el('b', { text: t.active ? 'Berjalan' : 'Selesai' })
+        ]));
+      });
+      return;
+    }
+    App.setMsg(hint, 'Menyusun report…');
+    try {
+      var r = await call('report', { trainingId: id });
+      if (state.training !== id) return;
+      report = r;
+      renderReport();
+    } catch (e) {
+      App.setMsg(hint, e.message);
+    }
+  }
+
+  function renderReport() {
+    var r = report, t = r.training;
+    App.setMsg($('report-hint'), t.status === 'Selesai'
+      ? 'Training ini sudah selesai. Lengkapi catatan dan foto, lalu cetak atau simpan sebagai PDF.'
+      : 'Training ini masih berjalan. Report-nya terus bertambah setiap hari.');
+    $('report-actions').hidden = false;
+    $('report-edit').hidden = false;
+    var link = $('report-doc-link');
+    var docUrl = App.safeUrl(t.reportUrl);
+    link.hidden = !docUrl;
+    if (docUrl) link.href = docUrl;
+    if (document.activeElement !== $('report-notes')) $('report-notes').value = t.notes || '';
+
+    var box = $('report');
+    box.textContent = '';
+    box.hidden = false;
+    var sum = r.summary;
+    box.appendChild(el('header', { className: 'r-head' }, [
+      el('p', { className: 'r-kicker', text: (window.ABSENSI_CONFIG && window.ABSENSI_CONFIG.appName) || 'Report training' }),
+      el('h2', { text: t.name }),
+      el('p', { className: 'r-meta' }, [
+        el('span', { text: periodLong(t) }),
+        el('span', { className: 'pill' + (t.status === 'Berjalan' ? ' is-run' : '') }, [el('span', { className: 'led' + (t.status === 'Berjalan' ? ' on' : ''), 'aria-hidden': 'true' }), t.status])
+      ])
+    ]));
+    box.appendChild(el('dl', { className: 'r-facts' }, [
+      fact('Peserta', String(sum.participants)),
+      fact('Hari training', sum.elapsedDays < sum.days ? sum.elapsedDays + '/' + sum.days : String(sum.days)),
+      fact('Rata-rata hadir', String(sum.attendanceRate).replace('.', ',') + '%'),
+      fact('Hadir penuh', String(sum.fullAttendance))
+    ]));
+
+    if (t.notes) {
+      box.appendChild(el('section', { className: 'r-section r-notes' }, [el('h3', { text: 'Catatan trainer' })]
+        .concat(t.notes.split('\n').filter(Boolean).map(function (line) { return el('p', { text: line }); }))));
+    }
+
+    var sec = el('section', { className: 'r-section' }, [el('h3', { text: 'Rekap kehadiran' })]);
+    if (!r.rows.length) sec.appendChild(el('p', { className: 'muted', text: 'Belum ada peserta terdaftar di training ini.' }));
+    else sec.appendChild(el('div', { className: 'r-table-wrap' }, [attendanceTable(r)]));
+    box.appendChild(sec);
+
+    var ph = el('section', { className: 'r-section' }, [el('h3', { text: 'Foto kegiatan' })]);
+    if (!r.photos.length) {
+      ph.appendChild(el('p', { className: 'muted', text: 'Belum ada foto. Tambahkan lewat kotak Foto kegiatan di atas.' }));
+    } else {
+      var grid = el('div', { className: 'r-photos' });
+      r.photos.forEach(function (p) {
+        var holder = el('div', { className: 'r-img', text: 'Memuat foto…' });
+        grid.appendChild(el('figure', { className: 'r-photo' }, [holder, el('figcaption', { text: p.title + (p.description ? ': ' + p.description : '') })]));
+        loadPhoto(p.id, holder, p.title);
+      });
+      ph.appendChild(grid);
+    }
+    box.appendChild(ph);
+
+    if (r.materials.length) {
+      box.appendChild(el('section', { className: 'r-section' }, [
+        el('h3', { text: 'Materi yang dibagikan' }),
+        el('ul', { className: 'r-mats' }, r.materials.map(function (m) {
+          return el('li', { text: m.title + ' (' + m.category + (m.kind === 'Link' ? ', link' : '') + (m.visible ? '' : ', hanya trainer') + ')' });
+        }))
+      ]));
+    }
+    box.appendChild(el('p', { className: 'r-foot', text: 'Dibuat dari dashboard oleh ' + (me ? me.name : 'trainer') + ' pada ' + r.generatedAt.replace(' ', ' pukul ') + '.' }));
+  }
+
+  function fact(label, value) { return el('div', null, [el('dt', { text: label }), el('dd', { text: value })]); }
+
+  function periodLong(t) {
+    if (t.start && t.end) return shortDate(t.start) + ' – ' + shortDate(t.end);
+    return t.start ? 'Mulai ' + shortDate(t.start) : 'Tanpa tanggal';
+  }
+
+  function attendanceTable(r) {
+    var head = el('tr', null, [el('th', { text: 'No' }), el('th', { text: 'Nama' })]
+      .concat(r.days.map(function (d) { return el('th', { title: d.dateLabel }, [d.label, el('small', { text: shortDate(d.date).replace(/ \d{4}$/, '') })]); }))
+      .concat([el('th', { text: 'Hadir' })]));
+    var rows = r.rows.map(function (row, i) {
+      return el('tr', null, [el('td', { text: String(i + 1) }), el('td', { className: 'r-name' }, [row.name, el('small', { text: row.office })])]
+        .concat(row.days.map(function (c, j) {
+          if (c) return el('td', { className: 'r-yes', title: r.days[j].dateLabel }, ['✓', el('small', { text: c.in + (c.out ? '–' + c.out : '') })]);
+          return el('td', { className: 'r-no', text: r.days[j].date > r.today ? '' : '–' });
+        }))
+        .concat([el('td', { text: row.present + '/' + r.summary.elapsedDays })]));
+    });
+    var foot = el('tr', null, [el('td', { colspan: '2', text: 'Jumlah hadir' })]
+      .concat(r.perDay.map(function (n, j) { return el('td', { text: r.days[j].date > r.today ? '' : String(n) }); }))
+      .concat([el('td', { text: '' })]));
+    return el('table', { className: 'r-table' }, [el('thead', null, [head]), el('tbody', null, rows), el('tfoot', null, [foot])]);
+  }
+
+  async function loadPhoto(id, holder, title) {
+    try {
+      if (!photoCache[id]) {
+        var res = await call('photo', { id: id });
+        photoCache[id] = 'data:' + res.mimeType + ';base64,' + res.data;
+      }
+      holder.textContent = '';
+      holder.appendChild(el('img', { src: photoCache[id], alt: title }));
+    } catch (e) {
+      holder.textContent = e.message;
+    }
+  }
+
+  $('report-print').addEventListener('click', function () { window.print(); });
+
+  $('report-doc').addEventListener('click', async function () {
+    if (!report) return;
+    var b = this;
+    b.disabled = true;
+    b.textContent = 'Membuat dokumen…';
+    try {
+      var res = await call('reportDoc', { trainingId: report.training.id });
+      report.training.reportUrl = res.url;
+      var link = $('report-doc-link');
+      link.href = res.url;
+      link.hidden = false;
+      toast('Google Docs "' + res.name + '" dibuat di folder training di Google Drive.');
+    } catch (e) {
+      toast(e.message, true);
+    } finally {
+      b.disabled = false;
+      b.textContent = 'Buat Google Docs';
+    }
+  });
+
+  $('notes-save').addEventListener('click', async function () {
+    if (!report) return;
+    var b = this;
+    b.disabled = true;
+    try {
+      var res = await call('saveTrainingNotes', { id: report.training.id, notes: $('report-notes').value });
+      report.training.notes = res.notes;
+      renderReport();
+      toast('Catatan trainer disimpan.');
+    } catch (e) {
+      toast(e.message, true);
+    } finally { b.disabled = false; }
+  });
+
+  /** Memperkecil foto di browser (maks 1600 px, JPEG) supaya unggah cepat dan hemat Drive. */
+  function compressImage(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        var max = 1600, w = img.naturalWidth, h = img.naturalHeight;
+        var k = Math.min(1, max / Math.max(w, h));
+        var c = document.createElement('canvas');
+        c.width = Math.round(w * k);
+        c.height = Math.round(h * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        resolve(c.toDataURL('image/jpeg', 0.82).split(',')[1]);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('File ini bukan foto yang bisa dibaca.')); };
+      img.src = url;
+    });
+  }
+
+  $('photo-files').addEventListener('change', async function () {
+    var input = this;
+    var files = Array.prototype.slice.call(input.files);
+    if (!files.length || !report) return;
+    var tid = report.training.id;
+    var list = $('photo-queue');
+    list.textContent = '';
+    var done = 0;
+    for (var i = 0; i < files.length; i++) {
+      var f = files[i];
+      var item = el('li', null, [el('span', { className: 'q-name', text: f.name }), el('span', { className: 'q-state', text: 'Memperkecil…' })]);
+      list.appendChild(item);
+      try {
+        var b64 = await compressImage(f);
+        setQueueState(item, '', 'Mengunggah…');
+        var name = f.name.replace(/\.[^.]+$/, '') + '.jpg';
+        await call('upload', { fileName: name, mimeType: 'image/jpeg', data: b64, trainingId: tid, category: 'Foto kegiatan', title: f.name.replace(/\.[^.]+$/, ''), visible: false });
+        setQueueState(item, 'done', 'Selesai, ' + App.fileSize(Math.round(b64.length * 3 / 4)));
+        done++;
+      } catch (e) {
+        setQueueState(item, 'error', e.message);
+      }
+    }
+    input.value = '';
+    if (done) {
+      toast(done + ' foto ditambahkan ke report.');
+      await load(true);
+      if (state.training === tid) loadReport();
+    }
+  });
+
+  /* ---------- Akun ---------- */
+
+  async function renderAkun() {
+    if (!me) return;
+    $('me-line').textContent = 'Masuk sebagai ' + me.name + ' (' + me.username + '), peran ' + me.role + '.';
+    var isAdmin = me.role === 'Admin';
+    $('acc-add-card').hidden = !isAdmin;
+    $('acc-table').hidden = !isAdmin;
+    if (!isAdmin) return;
+    try {
+      var list = await call('accounts');
+      $('n-akun').textContent = String(list.length);
+      var body = $('acc-body');
+      body.textContent = '';
+      list.forEach(function (a) {
+        var self = a.username === me.username;
+        body.appendChild(el('tr', null, [
+          el('td', null, [el('strong', { text: a.username })]),
+          el('td', { text: a.name + (self ? ' (kamu)' : '') }),
+          el('td', { text: a.role }),
+          el('td', { className: 'muted', text: a.created || '' }),
+          el('td', null, [el('div', { className: 'actions' }, [
+            el('button', { className: 'btn btn-ghost btn-small', type: 'button', text: 'Reset password', 'aria-label': 'Reset password ' + a.username,
+              on: { click: function () { resetPassword(a); } } }),
+            self ? null : el('button', { className: 'btn btn-ghost btn-small btn-danger-text', type: 'button', text: 'Hapus', 'aria-label': 'Hapus akun ' + a.username,
+              on: { click: function () { removeAccount(a); } } })
+          ])])
+        ]));
+      });
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  async function resetPassword(a) {
+    var pw = window.prompt('Password baru untuk ' + a.username + ' (minimal 8 karakter):');
+    if (pw === null) return;
+    try {
+      await call('resetAccountPassword', { username: a.username, password: pw });
+      toast('Password ' + a.username + ' diganti. Sesi lama akun itu otomatis berakhir.');
+      if (a.username === me.username) logout('Password-mu diganti. Masuk lagi dengan password baru.');
+    } catch (e) { toast(e.message, true); }
+  }
+
+  async function removeAccount(a) {
+    if (!window.confirm('Hapus akun ' + a.username + ' (' + a.name + ')? Orang ini tidak bisa login lagi.')) return;
+    try {
+      await call('deleteAccount', { username: a.username });
+      toast('Akun ' + a.username + ' dihapus.');
+      renderAkun();
+    } catch (e) { toast(e.message, true); }
+  }
+
+  $('acc-form').addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    var form = { username: $('acc-user').value, name: $('acc-name').value, role: $('acc-role').value, password: $('acc-pw').value };
+    $('acc-submit').disabled = true;
+    try {
+      var a = await call('addAccount', { form: form });
+      this.reset();
+      toast('Akun ' + a.username + ' dibuat. Berikan username dan password awalnya ke ' + a.name + '.');
+      renderAkun();
+    } catch (e) {
+      toast(e.message, true);
+    } finally { $('acc-submit').disabled = false; }
+  });
+
+  $('pw-form').addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    $('pw-submit').disabled = true;
+    try {
+      var res = await call('changeMyPassword', { oldPassword: $('pw-old').value, newPassword: $('pw-new').value });
+      token = res.token;
+      App.session.set(KEY_TOKEN, token);
+      this.reset();
+      toast('Password diganti. Sesi di perangkat lain otomatis berakhir.');
+    } catch (e) {
+      toast(e.message, true);
+    } finally { $('pw-submit').disabled = false; }
+  });
+
   (function boot() {
+    $('username').value = App.local.get(KEY_USER) || '';
     var saved = App.session.get(KEY_TOKEN);
     if (saved) { token = saved; startApp(); }
-    else $('password').focus();
+    else ($('username').value ? $('password') : $('username')).focus();
   })();
 })();

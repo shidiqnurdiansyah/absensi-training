@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>Dashboard Absensi Training</title>
-  <meta name="theme-color" content="#2A3942">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232A3942'/%3E%3Crect x='8' y='11' width='16' height='12' rx='2' fill='%231A252B'/%3E%3Crect x='13' y='19' width='6' height='4' fill='%232A3942'/%3E%3Ccircle cx='24' cy='8' r='3' fill='%23F2C230'/%3E%3C/svg%3E">
+  <meta name="theme-color" content="#0D2340">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230D2340'/%3E%3Crect x='8' y='11' width='16' height='12' rx='2' fill='%23081629'/%3E%3Crect x='13' y='19' width='6' height='4' fill='%230D2340'/%3E%3Ccircle cx='24' cy='8' r='3' fill='%2321C4E8'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
@@ -18,9 +18,13 @@
   <section id="login" class="login-screen">
     <form id="login-form" class="login-card" novalidate>
       <h1>Dashboard trainer</h1>
-      <p>Masukkan password admin yang kamu buat saat setup di Google Sheet.</p>
+      <p>Masuk dengan akun trainer-mu.</p>
       <div class="field">
-        <label for="password">Password admin</label>
+        <label for="username">Username</label>
+        <input id="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
         <input id="password" type="password" autocomplete="current-password" required>
       </div>
       <p class="notice notice-error" id="login-error" role="alert" hidden></p>
@@ -41,8 +45,11 @@
         <a class="rail-link" href="#materi" data-view="materi"><span class="led"></span><span class="rail-label">Materi &amp; file</span><span class="rail-count" id="n-materi"></span></a>
         <a class="rail-link" href="#kontak" data-view="kontak"><span class="led"></span><span class="rail-label">Buku kontak</span><span class="rail-count" id="n-kontak"></span></a>
         <a class="rail-link" href="#training" data-view="training"><span class="led"></span><span class="rail-label">Training</span><span class="rail-count" id="n-training"></span></a>
+        <a class="rail-link" href="#report" data-view="report"><span class="led"></span><span class="rail-label">Report</span><span class="rail-count" id="n-report"></span></a>
+        <a class="rail-link" href="#akun" data-view="akun"><span class="led"></span><span class="rail-label">Akun</span><span class="rail-count" id="n-akun"></span></a>
       </nav>
       <div class="rail-foot">
+        <p class="rail-me" id="rail-me"></p>
         <button class="btn btn-primary" type="button" id="open-projector">Tampilkan di proyektor</button>
         <a class="rail-sub" id="sheet-link" target="_blank" rel="noopener">Buka Google Sheet</a>
         <a class="rail-sub" id="drive-link" target="_blank" rel="noopener">Buka folder Drive</a>
@@ -206,11 +213,73 @@
             </div>
             <button class="btn btn-primary" type="submit" id="t-submit">Tambah training</button>
           </form>
-          <p class="muted">Hanya training yang dibuka yang muncul di form pendaftaran peserta. Tutup training yang sudah selesai supaya peserta tidak bisa absen lagi. Materinya tetap bisa diunduh.</p>
+          <p class="muted">Training berstatus <b>Berjalan</b> muncul di form pendaftaran dan bisa dipakai absen. Ubah ke <b>Selesai</b> kalau training sudah berakhir: peserta tidak bisa absen lagi, materinya tetap bisa diunduh, dan report-nya siap dibuat.</p>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>ID</th><th>Nama training</th><th>Periode</th><th>Peserta</th><th>Dibuka untuk peserta</th></tr></thead>
+              <thead><tr><th>ID</th><th>Nama training</th><th>Periode</th><th>Peserta</th><th>Status</th><th>Report</th></tr></thead>
               <tbody id="training-body"></tbody>
+            </table>
+          </div>
+        </section>
+        <!-- Report -->
+        <section class="view panel" id="view-report" hidden>
+          <div class="report-tools no-print">
+            <div>
+              <p class="muted" id="report-hint"></p>
+              <div class="pick-list" id="report-pick"></div>
+            </div>
+            <div class="report-actions" id="report-actions" hidden>
+              <button class="btn btn-primary" type="button" id="report-print">Cetak / simpan PDF</button>
+              <button class="btn btn-ghost" type="button" id="report-doc">Buat Google Docs</button>
+              <a class="btn btn-ghost" id="report-doc-link" target="_blank" rel="noopener" hidden>Buka Google Docs terakhir</a>
+            </div>
+          </div>
+          <div class="grid-2 no-print" id="report-edit" hidden>
+            <div class="card">
+              <h3>Catatan trainer</h3>
+              <label class="sr-only" for="report-notes">Catatan trainer untuk report</label>
+              <textarea id="report-notes" maxlength="3000" placeholder="Ringkasan kegiatan, pencapaian, kendala, atau rekomendasi untuk batch berikutnya."></textarea>
+              <div><button class="btn btn-ghost btn-small" type="button" id="notes-save">Simpan catatan</button></div>
+            </div>
+            <div class="card">
+              <h3>Foto kegiatan</h3>
+              <p class="muted">Foto diperkecil otomatis sebelum diunggah, lalu disimpan di folder training di Google Drive. Foto hanya terlihat oleh trainer, kecuali kamu centang di menu Materi &amp; file.</p>
+              <div><label class="btn btn-ghost btn-small" for="photo-files">Pilih foto</label></div>
+              <input id="photo-files" type="file" accept="image/*" multiple class="sr-only">
+              <ul class="queue" id="photo-queue" aria-live="polite"></ul>
+            </div>
+          </div>
+          <article class="report" id="report" hidden></article>
+        </section>
+
+        <!-- Akun -->
+        <section class="view panel" id="view-akun" hidden>
+          <div class="grid-2">
+            <div class="card">
+              <h3>Akun saya</h3>
+              <p class="muted" id="me-line"></p>
+              <form class="form-row" id="pw-form" novalidate>
+                <div class="field"><label for="pw-old">Password lama</label><input id="pw-old" type="password" autocomplete="current-password"></div>
+                <div class="field"><label for="pw-new">Password baru</label><input id="pw-new" type="password" autocomplete="new-password" minlength="8"></div>
+                <div><button class="btn btn-ghost" type="submit" id="pw-submit">Ganti password</button></div>
+              </form>
+            </div>
+            <div class="card" id="acc-add-card" hidden>
+              <h3>Tambah akun trainer</h3>
+              <form class="form-row" id="acc-form" novalidate>
+                <div class="field"><label for="acc-user">Username</label><input id="acc-user" type="text" autocapitalize="none" spellcheck="false" placeholder="misal: rina.trainer"></div>
+                <div class="field"><label for="acc-name">Nama</label><input id="acc-name" type="text" maxlength="60" placeholder="Rina Kartika"></div>
+                <div class="field"><label for="acc-role">Peran</label><select id="acc-role"><option value="Trainer">Trainer</option><option value="Admin">Admin</option></select></div>
+                <div class="field"><label for="acc-pw">Password awal</label><input id="acc-pw" type="text" autocomplete="off" placeholder="min. 8 karakter"></div>
+                <div><button class="btn btn-primary" type="submit" id="acc-submit">Tambah akun</button></div>
+              </form>
+              <p class="muted">Admin bisa mengelola akun. Trainer bisa memakai semua fitur lain. Beri tahu password awalnya ke trainer, lalu minta mereka menggantinya di Akun saya.</p>
+            </div>
+          </div>
+          <div class="table-wrap" id="acc-table" hidden>
+            <table>
+              <thead><tr><th>Username</th><th>Nama</th><th>Peran</th><th>Dibuat</th><th>Aksi</th></tr></thead>
+              <tbody id="acc-body"></tbody>
             </table>
           </div>
         </section>

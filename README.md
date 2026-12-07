@@ -3,7 +3,7 @@
 Web absensi dan pusat materi untuk training. Peserta scan QR di kelas, daftar sekali, lalu check-in dan check-out setiap hari dari HP. Di halaman yang sama mereka bisa mengunduh materi. Trainer memantau kehadiran, mengelola buku kontak peserta, dan mengunggah file dari satu dashboard.
 
 - **Halaman peserta** (`index.html`): tab Absen (check-in/check-out dengan kode harian, deretan hari training), Materi (unduh file, saring per kategori), dan Profil.
-- **Dashboard trainer** (`admin.html`): menu sidebar untuk Kelas hari ini (kursi peserta yang bisa diklik untuk detail, QR, mode proyektor), Daftar hadir (saring status, absen manual, riwayat per tanggal), Materi & file, Buku kontak, dan Training.
+- **Dashboard trainer** (`admin.html`): login dengan username, menu sidebar untuk Kelas hari ini (kursi peserta yang bisa diklik untuk detail, QR, mode proyektor), Daftar hadir (saring status, absen manual, riwayat per tanggal), Materi & file, Buku kontak, Training (status Berjalan/Selesai), Report (rekap hadir, foto kegiatan, catatan; cetak/PDF atau Google Docs), dan Akun (beberapa akun trainer).
 
 ## Cara kerja
 
@@ -39,7 +39,7 @@ apps-script/Code.gs   backend, ditempel ke Google Apps Script
 2. Pilih **Extensions → Apps Script**. Hapus isi `Code.gs`, lalu tempel isi file [`apps-script/Code.gs`](apps-script/Code.gs). Simpan (Ctrl+S).
 3. Kembali ke Google Sheet dan muat ulang halamannya. Pilih menu **Absensi Training → Setup awal**.
    - Google akan minta izin ke Sheet dan Drive. Karena script ini buatanmu sendiri dan belum diverifikasi Google, pilih akunmu → **Advanced** → **Go to (nama project)**.
-   - Buat **password admin** minimal 8 karakter.
+   - Buat **akun admin**: username, lalu password minimal 8 karakter.
 4. Di Apps Script klik **Deploy → New deployment → ⚙ → Web app**:
    - Execute as: **Me**
    - Who has access: **Anyone**
@@ -57,7 +57,8 @@ apps-script/Code.gs   backend, ditempel ke Google Apps Script
 
 ### 3. Mulai pakai
 
-1. Buka dashboard dan masuk dengan password admin.
+1. Buka dashboard dan masuk dengan username dan password admin.
+   Tambahkan akun co-trainer di menu **Akun** kalau perlu.
 2. Di tab **Training**, tambahkan training yang sedang berjalan.
 3. Di tab **Materi & file**, tarik file ke kotak unggah. Pilih training dan kategorinya, lalu tentukan apakah peserta boleh mengunduh.
 4. Di kelas, tekan **Tampilkan di proyektor**. Peserta scan QR, daftar, check-in, dan bisa langsung mengunduh materi.
@@ -71,6 +72,14 @@ apps-script/Code.gs   backend, ditempel ke Google Apps Script
 - Kategori **Dokumen internal** selalu hanya untuk trainer.
 - Menghapus materi akan memindahkan file-nya ke Sampah Google Drive. File masih bisa dipulihkan selama 30 hari.
 
+## Report training
+
+Menu **Report** menyusun rekap untuk satu training: ringkasan kehadiran, tabel hadir Day-1 sampai hari terakhir, catatan trainer, foto kegiatan, dan daftar materi.
+
+- **Cetak / simpan PDF** membuka dialog cetak browser. Pilih *Save as PDF* untuk menyimpan.
+- **Buat Google Docs** membuat dokumen report di folder training di Google Drive, lengkap dengan tabel dan foto. Dokumen ini hanya bisa dibuka pemilik Drive, kecuali kamu membagikannya.
+- Foto kegiatan diperkecil otomatis sebelum diunggah, dan secara bawaan tidak terlihat oleh peserta.
+
 ## Mengubah kode backend
 
 Setelah mengedit `Code.gs` di Apps Script, pilih **Deploy → Manage deployments → ✏ Edit → Version: New version → Deploy**. URL `/exec` tetap sama, jadi `config.js` tidak perlu diubah.
@@ -80,4 +89,5 @@ Setelah mengedit `Code.gs` di Apps Script, pilih **Deploy → Manage deployments
 - Password admin disimpan sebagai hash di Script Properties. Sesi dashboard berlaku 6 jam sejak terakhir dipakai. Setelah 30 kali password salah, login dikunci 15 menit.
 - Kode kehadiran 4 angka berganti setiap hari. Kode ini mencegah titip absen dari luar kelas, dan bisa dimatikan di dashboard.
 - Semua isian peserta disimpan sebagai teks di Google Sheet, sehingga isian yang diawali `=` tidak dijalankan sebagai rumus.
-- Ganti password lewat menu **Absensi Training → Ganti password admin** di Google Sheet.
+- Setiap trainer bisa mengganti password sendiri di menu **Akun**. Admin bisa menambah, mereset, dan menghapus akun. Kalau lupa password Admin, gunakan menu **Absensi Training → Atur akun admin** di Google Sheet.
+- Data akun (hash password) disimpan di Script Properties, tidak terlihat di Google Sheet.
