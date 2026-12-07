@@ -1,14 +1,20 @@
-/* Dashboard trainer: kehadiran, QR, materi & file, buku kontak, training. */
+/* Dashboard trainer: sidebar, kelas (kursi/port), daftar hadir, materi, kontak, training. */
 (function () {
   var api = App.api, $ = App.$, el = App.el;
   var KEY_TOKEN = 'absensiTraining.adminToken';
   var KEY_TRAINING = 'absensiTraining.adminTraining';
   var POLL_MS = 30000;
-  var TABS = ['hadir', 'materi', 'kontak', 'training'];
+  var VIEWS = {
+    kelas: 'Kelas hari ini',
+    hadir: 'Daftar hadir',
+    materi: 'Materi & file',
+    kontak: 'Buku kontak',
+    training: 'Training'
+  };
 
   var token = '';
   var data = null;
-  var state = { training: null, date: '', tab: 'hadir', search: '', matSearch: '' };
+  var state = { training: null, date: '', view: 'kelas', hadirFilter: 'all', hadirSearch: '', search: '', matSearch: '', drawerPid: null };
   var loading = false;
   var pollTimer = null;
   var lastQrUrl = '';
@@ -19,7 +25,6 @@
 
   App.applyAppName();
 
-  /** Panggilan API dashboard: token ikut terkirim, sesi habis → kembali ke login. */
   function call(action, params) {
     return api(action, Object.assign({ token: token }, params || {})).catch(function (e) {
       if (/Sesi admin berakhir/.test(e.message)) logout(e.message);
@@ -65,6 +70,7 @@
     token = '';
     App.session.del(KEY_TOKEN);
     clearInterval(pollTimer);
+    closeDrawer();
     closeProjector();
     $('app').hidden = true;
     $('login').hidden = false;
@@ -75,12 +81,54 @@
   function startApp() {
     $('login').hidden = true;
     $('app').hidden = false;
+    showView(viewFromHash());
     load();
     clearInterval(pollTimer);
     pollTimer = setInterval(function () {
       if (document.visibilityState === 'visible' && !uploading) load(true);
     }, POLL_MS);
   }
+
+  /* ---------- Navigasi ---------- */
+
+  function viewFromHash() {
+    var v = (window.location.hash || '').replace('#', '');
+    return VIEWS[v] ? v : 'kelas';
+  }
+
+  function showView(name) {
+    state.view = name;
+    Object.keys(VIEWS).forEach(function (v) { $('view-' + v).hidden = v !== name; });
+    document.querySelectorAll('.rail-link').forEach(function (a) {
+      var on = a.dataset.view === name;
+      a.classList.toggle('is-active', on);
+      if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    });
+    $('view-title').textContent = VIEWS[name];
+    $('date-control').hidden = !(name === 'kelas' || name === 'hadir');
+    closeRail();
+    window.scrollTo(0, 0);
+  }
+
+  window.addEventListener('hashchange', function () { if (token) showView(viewFromHash()); });
+
+  function openRail() {
+    $('rail').classList.add('is-open');
+    $('rail-scrim').hidden = false;
+    $('menu-btn').setAttribute('aria-expanded', 'true');
+    var first = document.querySelector('.rail-link.is-active') || document.querySelector('.rail-link');
+    if (first) first.focus();
+  }
+  function closeRail() {
+    if (!$('rail').classList.contains('is-open')) return;
+    $('rail').classList.remove('is-open');
+    $('rail-scrim').hidden = true;
+    $('menu-btn').setAttribute('aria-expanded', 'false');
+  }
+  $('menu-btn').addEventListener('click', function () {
+    if ($('rail').classList.contains('is-open')) closeRail(); else openRail();
+  });
+  $('rail-scrim').addEventListener('click', closeRail);
 
   /* ---------- Data ---------- */
 
@@ -97,9 +145,8 @@
     }
   }
 
-  function trainingById(id) {
-    return data.trainings.filter(function (t) { return t.id === id; })[0] || null;
-  }
+  function trainingById(id) { return data.trainings.filter(function (t) { return t.id === id; })[0] || null; }
+  function participantById(id) { return data.participants.filter(function (p) { return p.id === id; })[0] || null; }
 
   function chooseTraining() {
     if (state.training === null) {
@@ -130,13 +177,14 @@
   function byName(a, b) { return a.name.localeCompare(b.name, 'id', { sensitivity: 'base' }); }
   function statusOf(a) { return !a || !a.checkIn ? 'none' : a.checkOut ? 'out' : 'in'; }
   function ledClass(st) { return 'led' + (st === 'in' ? ' on' : st === 'out' ? ' out' : ''); }
+  var STATUS_TEXT = { in: 'Di kelas', out: 'Sudah check-out', none: 'Belum hadir' };
 
   /* ---------- Render ---------- */
 
   function render() {
     chooseTraining();
     var isToday = data.date === data.today;
-    $('bar-date').textContent = data.todayLabel;
+    $('bar-date').textContent = data.todayLabel + (isToday ? '' : '. Menampilkan data ' + data.dateLabel + '.');
     $('f-date').value = data.date;
     $('f-date').max = data.today;
     $('sheet-link').href = data.sheetUrl;
@@ -154,16 +202,28 @@
     $('c-in').textContent = counts.in;
     $('c-out').textContent = counts.out;
     $('c-none').textContent = counts.none;
-    $('face-foot').textContent = 'Diperbarui pukul ' + data.serverTime + '. Halaman ini menyegarkan diri setiap 30 detik.';
+    $('face-foot').textContent = 'Klik kursi untuk melihat detail peserta. Diperbarui pukul ' + data.serverTime + ', menyegarkan diri setiap 30 detik.';
 
+    renderRail(people, counts);
     renderPorts(people, att);
-    renderHadir(people, att, isToday);
+    renderHadir(people, att, counts, isToday);
     renderUploaderOptions();
     renderMateri();
     renderKontak();
     renderTrainings();
     renderQr();
     updateProjector(people, counts);
+    if (state.drawerPid) renderDrawer();
+  }
+
+  function renderRail(people, counts) {
+    var present = counts.in + counts.out;
+    $('n-kelas').textContent = present + '/' + people.length;
+    $('rl-kelas').className = 'led' + (counts.in ? ' on' : present ? ' out' : '');
+    $('n-hadir').textContent = String(people.length);
+    $('n-materi').textContent = String(data.materials.length);
+    $('n-kontak').textContent = String(data.participants.length);
+    $('n-training').textContent = String(data.trainings.filter(function (t) { return t.active; }).length);
   }
 
   function renderTrainingSelect() {
@@ -188,7 +248,7 @@
     if (!people.length) {
       App.setMsg(empty, data.trainings.length
         ? 'Belum ada peserta terdaftar di sini. Tampilkan QR di kelas supaya peserta bisa daftar dari HP.'
-        : 'Belum ada training. Buka tab Training di bawah untuk menambahkan training pertama.');
+        : 'Belum ada training. Buka menu Training untuk menambahkan training pertama.');
       return;
     }
     empty.hidden = true;
@@ -196,48 +256,74 @@
       var a = att[p.id];
       var st = statusOf(a);
       var time = st === 'none' ? 'Belum hadir' : a.checkIn + (a.checkOut ? ' – ' + a.checkOut : '');
-      var label = p.name + ': ' + (st === 'in' ? 'hadir sejak ' + a.checkIn : st === 'out' ? 'hadir ' + a.checkIn + ' sampai ' + a.checkOut : 'belum hadir');
-      list.appendChild(el('li', { className: 'port is-' + st, 'aria-label': label }, [
-        el('div', { className: 'port-top', 'aria-hidden': 'true' }, [
-          el('span', { className: 'port-num', text: String(i + 1).padStart(2, '0') }),
-          el('span', { className: 'jack' }),
-          el('span', { className: ledClass(st) })
-        ]),
-        el('span', { className: 'port-name', text: p.name, 'aria-hidden': 'true' }),
-        el('span', { className: 'port-office', text: p.office, title: p.office, 'aria-hidden': 'true' }),
-        el('span', { className: 'port-time', text: time, 'aria-hidden': 'true' })
+      var label = p.name + ', ' + (st === 'in' ? 'hadir sejak ' + a.checkIn : st === 'out' ? 'hadir ' + a.checkIn + ' sampai ' + a.checkOut : 'belum hadir') + '. Buka detail.';
+      list.appendChild(el('li', null, [
+        el('button', { type: 'button', className: 'port is-' + st, 'aria-label': label, 'data-pid': p.id,
+          on: { click: function () { openDrawer(p.id, i + 1, this); } } }, [
+          el('span', { className: 'port-top', 'aria-hidden': 'true' }, [
+            el('span', { className: 'port-num', text: String(i + 1).padStart(2, '0') }),
+            el('span', { className: 'jack' }),
+            el('span', { className: ledClass(st) })
+          ]),
+          el('span', { className: 'port-name', text: p.name, 'aria-hidden': 'true' }),
+          el('span', { className: 'port-office', text: p.office, 'aria-hidden': 'true' }),
+          el('span', { className: 'port-time', text: time, 'aria-hidden': 'true' })
+        ])
       ]));
     });
   }
 
-  function renderHadir(people, att, isToday) {
-    var body = $('hadir-body');
-    body.textContent = '';
+  function renderHadir(people, att, counts, isToday) {
+    var chips = $('hadir-chips');
+    chips.textContent = '';
+    [['all', 'Semua', people.length], ['in', 'Di kelas', counts.in], ['out', 'Sudah check-out', counts.out], ['none', 'Belum hadir', counts.none]].forEach(function (c) {
+      chips.appendChild(el('button', {
+        type: 'button', className: 'chip' + (state.hadirFilter === c[0] ? ' is-on' : ''), 'aria-pressed': state.hadirFilter === c[0] ? 'true' : 'false',
+        on: { click: function () { state.hadirFilter = c[0]; renderHadir(people, att, counts, isToday); } }
+      }, [c[0] === 'all' ? null : el('span', { className: ledClass(c[0]), 'aria-hidden': 'true' }), c[1] + ' ', el('b', { text: String(c[2]) })]));
+    });
+
+    var q = state.hadirSearch.trim().toLowerCase();
+    var rows = people.map(function (p, i) { return { p: p, n: i + 1, a: att[p.id], st: statusOf(att[p.id]) }; })
+      .filter(function (r) { return state.hadirFilter === 'all' || r.st === state.hadirFilter; })
+      .filter(function (r) { return !q || (r.p.name + ' ' + r.p.office).toLowerCase().indexOf(q) > -1; });
+
     $('hadir-note').textContent = isToday
       ? 'Peserta yang lupa absen bisa kamu check-in atau check-out manual dari sini.'
       : 'Menampilkan data ' + data.dateLabel + '. Absen manual hanya bisa untuk hari ini.';
-    if (!people.length) {
-      body.appendChild(el('tr', { className: 'empty-row' }, [el('td', { colspan: '6', text: 'Belum ada peserta untuk pilihan ini.' })]));
+    var body = $('hadir-body');
+    body.textContent = '';
+    if (!rows.length) {
+      body.appendChild(el('tr', { className: 'empty-row' }, [el('td', { colspan: '6', text: people.length ? 'Tidak ada peserta dengan status ini.' : 'Belum ada peserta untuk pilihan ini.' })]));
       return;
     }
-    people.forEach(function (p, i) {
-      var a = att[p.id];
-      var st = statusOf(a);
-      var t = trainingById(p.trainingId);
-      var actions = el('div', { className: 'actions' });
-      if (!isToday) actions.appendChild(el('span', { className: 'muted', text: '–' }));
-      else if (st === 'none' && t && t.active) actions.appendChild(markButton(p, 'in', 'Check-in'));
-      else if (st === 'in') actions.appendChild(markButton(p, 'out', 'Check-out'));
-      else if (st === 'out') actions.appendChild(el('span', { className: 'muted', text: 'Selesai' }));
+    rows.forEach(function (r) {
+      var p = r.p, a = r.a, st = r.st;
       body.appendChild(el('tr', null, [
-        el('td', { className: 'num', text: String(i + 1) }),
-        el('td', null, [el('span', { className: 'name' }, [el('span', { className: ledClass(st), 'aria-hidden': 'true' }), p.name])]),
+        el('td', { className: 'num', text: String(r.n) }),
+        el('td', null, [nameButton(p, r.n, st)]),
         el('td', { className: 'muted', text: p.office }),
         timeCell(a && a.checkIn, a && a.inBy),
         timeCell(a && a.checkOut, a && a.outBy),
-        el('td', null, [actions])
+        el('td', null, [el('div', { className: 'actions' }, markActions(p, st, isToday))])
       ]));
     });
+  }
+
+  function nameButton(p, num, st) {
+    return el('button', { type: 'button', className: 'name-btn', 'aria-label': 'Buka detail ' + p.name,
+      on: { click: function () { openDrawer(p.id, num, this); } } }, [
+      st ? el('span', { className: ledClass(st), 'aria-hidden': 'true' }) : null, p.name
+    ]);
+  }
+
+  function markActions(p, st, isToday) {
+    var t = trainingById(p.trainingId);
+    if (!isToday) return [el('span', { className: 'muted', text: '–' })];
+    if (st === 'none' && t && t.active) return [markButton(p, 'in', 'Check-in')];
+    if (st === 'in') return [markButton(p, 'out', 'Check-out')];
+    if (st === 'out') return [el('span', { className: 'muted', text: 'Selesai' })];
+    return [el('span', { className: 'muted', text: 'Training ditutup' })];
   }
 
   function timeCell(time, by) {
@@ -263,6 +349,67 @@
     });
   }
 
+  /* ---------- Panel detail peserta ---------- */
+
+  function openDrawer(pid, num, origin) {
+    state.drawerPid = pid;
+    state.drawerNum = num;
+    lastFocus = origin || document.activeElement;
+    renderDrawer();
+    $('drawer').hidden = false;
+    $('drawer-scrim').hidden = false;
+    requestAnimationFrame(function () { $('drawer').classList.add('is-open'); });
+    $('drawer-close').focus();
+  }
+
+  function closeDrawer() {
+    if ($('drawer').hidden) return;
+    state.drawerPid = null;
+    $('drawer').classList.remove('is-open');
+    $('drawer').hidden = true;
+    $('drawer-scrim').hidden = true;
+    if (lastFocus && document.body.contains(lastFocus)) lastFocus.focus();
+  }
+
+  function renderDrawer() {
+    var p = participantById(state.drawerPid);
+    if (!p) { closeDrawer(); return; }
+    var a = attendanceMap()[p.id];
+    var st = statusOf(a);
+    var isToday = data.date === data.today;
+    $('d-num').textContent = state.drawerNum ? String(state.drawerNum).padStart(2, '0') : '';
+    $('d-led').className = ledClass(st);
+    $('d-name').textContent = p.name;
+    $('d-sub').textContent = p.office + ', ' + p.trainingName;
+    $('d-status').textContent = (isToday ? 'Hari ini: ' : data.dateLabel + ': ') + STATUS_TEXT[st].toLowerCase();
+    $('d-in').textContent = (a && a.checkIn) || '–';
+    $('d-out').textContent = (a && a.checkOut) || '–';
+    var actions = $('d-actions');
+    actions.textContent = '';
+    markActions(p, st, isToday).forEach(function (n) { actions.appendChild(n); });
+
+    var email = $('d-email');
+    email.textContent = '';
+    email.appendChild(el('a', { href: 'mailto:' + p.email, text: p.email }));
+    var phone = $('d-phone');
+    phone.textContent = '';
+    phone.appendChild(el('a', { href: 'tel:' + p.phone, text: p.phone }));
+    var days = (data.daysPresent && data.daysPresent[p.id]) || 0;
+    $('d-days').textContent = days ? days + ' hari' : 'Belum pernah hadir';
+    $('d-reg').textContent = p.registeredAt;
+
+    var contact = $('d-contact');
+    contact.textContent = '';
+    var wa = waUrl(p.phone);
+    if (wa) contact.appendChild(el('a', { className: 'btn btn-primary', href: wa, target: '_blank', rel: 'noopener', text: 'Chat WhatsApp' }));
+    contact.appendChild(el('a', { className: 'btn btn-ghost', href: 'mailto:' + p.email, text: 'Kirim email' }));
+  }
+
+  $('drawer-close').addEventListener('click', closeDrawer);
+  $('drawer-scrim').addEventListener('click', closeDrawer);
+
+  /* ---------- Kontak ---------- */
+
   function renderKontak() {
     var body = $('kontak-body');
     body.textContent = '';
@@ -275,7 +422,6 @@
       var hay = (p.name + ' ' + p.office + ' ' + p.email + ' ' + p.trainingName).toLowerCase();
       return hay.indexOf(q) > -1 || (qDigits.length >= 3 && p.phone.replace(/\D/g, '').indexOf(qDigits) > -1);
     });
-    $('count-kontak').textContent = '(' + all.length + ')';
     $('kontak-note').textContent = q
       ? rows.length + ' dari ' + all.length + ' peserta cocok dengan pencarian.'
       : all.length + ' peserta' + (sel ? ' di training ini.' : ' di semua training.');
@@ -284,28 +430,31 @@
       return;
     }
     rows.forEach(function (p) {
+      var days = (data.daysPresent && data.daysPresent[p.id]) || 0;
+      var wa = waUrl(p.phone);
       body.appendChild(el('tr', null, [
-        el('td', null, [el('strong', { text: p.name })]),
+        el('td', null, [nameButton(p, null, null)]),
         el('td', { text: p.office }),
         el('td', { className: 'muted', text: p.trainingName }),
         el('td', null, [el('a', { href: 'mailto:' + p.email, text: p.email })]),
-        el('td', { style: 'white-space:nowrap' }, [el('a', { href: 'tel:' + p.phone, text: p.phone }), waLink(p.phone)]),
-        el('td', { className: 'muted', text: p.registeredAt })
+        el('td', { style: 'white-space:nowrap' }, [el('a', { href: 'tel:' + p.phone, text: p.phone }),
+          wa ? el('a', { className: 'wa', href: wa, target: '_blank', rel: 'noopener', text: 'WhatsApp' }) : null]),
+        el('td', { className: 'muted', text: days + ' hari' })
       ]));
     });
   }
 
-  function waLink(phone) {
+  function waUrl(phone) {
     var d = String(phone || '').replace(/\D/g, '');
     if (d.indexOf('0') === 0) d = '62' + d.slice(1);
-    if (d.length < 9) return null;
-    return el('a', { className: 'wa', href: 'https://wa.me/' + d, target: '_blank', rel: 'noopener', text: 'WhatsApp' });
+    return d.length < 9 ? '' : 'https://wa.me/' + d;
   }
+
+  /* ---------- Training ---------- */
 
   function renderTrainings() {
     var body = $('training-body');
     body.textContent = '';
-    $('count-training').textContent = '(' + data.trainings.length + ')';
     if (!data.trainings.length) {
       body.appendChild(el('tr', { className: 'empty-row' }, [el('td', { colspan: '5', text: 'Belum ada training. Tambahkan lewat form di atas.' })]));
       return;
@@ -366,11 +515,8 @@
     sel.appendChild(el('option', { value: '', text: 'Umum (semua training)' }));
     data.trainings.forEach(function (t) { sel.appendChild(el('option', { value: t.id, text: t.name + (t.active ? '' : ' (ditutup)') })); });
     sel.value = trainingById(keep) ? keep : '';
-
     var cat = $('u-category');
-    if (!cat.options.length) {
-      data.categories.forEach(function (c) { cat.appendChild(el('option', { value: c, text: c })); });
-    }
+    if (!cat.options.length) data.categories.forEach(function (c) { cat.appendChild(el('option', { value: c, text: c })); });
     $('u-limit').textContent = 'Maksimal ' + data.maxUploadMb + ' MB per file. Bisa beberapa file sekaligus.';
   }
 
@@ -381,7 +527,6 @@
     var all = data.materials.filter(function (m) { return !sel || m.trainingId === sel || m.trainingId === ''; });
     var q = state.matSearch.trim().toLowerCase();
     var rows = all.filter(function (m) { return !q || (m.title + ' ' + m.fileName + ' ' + m.category).toLowerCase().indexOf(q) > -1; });
-    $('count-materi').textContent = '(' + data.materials.length + ')';
     var shared = all.filter(function (m) { return m.visible; }).length;
     $('materi-note').textContent = q
       ? rows.length + ' dari ' + all.length + ' materi cocok dengan pencarian.'
@@ -494,9 +639,7 @@
       setQueueState(job.item, '', 'Mengunggah…');
       try {
         var b64 = await readBase64(job.file);
-        var res = await call('upload', Object.assign({
-          fileName: job.file.name, mimeType: job.file.type || 'application/octet-stream', data: b64
-        }, job.meta));
+        var res = await call('upload', Object.assign({ fileName: job.file.name, mimeType: job.file.type || 'application/octet-stream', data: b64 }, job.meta));
         setQueueState(job.item, 'done', res.warning ? 'Tersimpan, belum dibagikan' : 'Selesai, ' + App.fileSize(job.file.size));
         if (res.warning) warning = res.warning;
         done++;
@@ -513,11 +656,10 @@
     }
   }
 
-  /* ---------- QR ---------- */
+  /* ---------- QR & proyektor ---------- */
 
   function participantUrl() {
-    var base = new URL('./', window.location.href).href;
-    return base + '?k=' + encodeURIComponent(data.code);
+    return new URL('./', window.location.href).href + '?k=' + encodeURIComponent(data.code);
   }
 
   function qrSvg(text) {
@@ -542,12 +684,10 @@
     $('share-link').value = url;
     if (url === lastQrUrl) return;
     lastQrUrl = url;
-    var svg = qrSvg(url);   // SVG dibangun dari angka saja, bukan dari data pengguna
+    var svg = qrSvg(url); // SVG dibangun dari angka saja, bukan dari data pengguna
     $('qr').innerHTML = svg;
     $('pj-qr').innerHTML = svg;
   }
-
-  /* ---------- Proyektor ---------- */
 
   function updateProjector(people, counts) {
     var t = state.training ? trainingById(state.training) : null;
@@ -559,6 +699,7 @@
 
   function openProjector() {
     if (!data) return;
+    closeRail();
     if (data.date !== data.today) { state.date = ''; load(); }
     lastFocus = document.activeElement;
     $('projector').hidden = false;
@@ -588,7 +729,12 @@
   $('logout').addEventListener('click', function () { logout(''); });
   $('open-projector').addEventListener('click', openProjector);
   $('close-projector').addEventListener('click', closeProjector);
-  document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') closeProjector(); });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Escape') return;
+    if (!$('drawer').hidden) closeDrawer();
+    else if (!$('projector').hidden) closeProjector();
+    else closeRail();
+  });
 
   $('copy-link').addEventListener('click', async function () {
     var input = $('share-link');
@@ -617,22 +763,7 @@
     } finally { cb.disabled = false; }
   });
 
-  function selectTab(name) {
-    state.tab = name;
-    TABS.forEach(function (n) {
-      $('tab-' + n).setAttribute('aria-selected', n === name ? 'true' : 'false');
-      $('tab-' + n).tabIndex = n === name ? 0 : -1;
-      $('panel-' + n).hidden = n !== name;
-    });
-  }
-  TABS.forEach(function (name) { $('tab-' + name).addEventListener('click', function () { selectTab(name); }); });
-  $('tab-hadir').parentNode.addEventListener('keydown', function (ev) {
-    var i = TABS.indexOf(state.tab);
-    if (ev.key === 'ArrowRight') { selectTab(TABS[(i + 1) % TABS.length]); $('tab-' + state.tab).focus(); }
-    if (ev.key === 'ArrowLeft') { selectTab(TABS[(i + TABS.length - 1) % TABS.length]); $('tab-' + state.tab).focus(); }
-  });
-  selectTab('hadir');
-
+  $('hadir-search').addEventListener('input', function () { state.hadirSearch = this.value; if (data) render(); });
   $('kontak-search').addEventListener('input', function () { state.search = this.value; if (data) renderKontak(); });
   $('materi-search').addEventListener('input', function () { state.matSearch = this.value; if (data) renderMateri(); });
 
@@ -644,15 +775,9 @@
   });
   $('u-files').addEventListener('change', function () { if (this.files.length) queueFiles(this.files); });
   var dz = $('dropzone');
-  ['dragenter', 'dragover'].forEach(function (ev) {
-    dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.add('is-over'); });
-  });
-  ['dragleave', 'drop'].forEach(function (ev) {
-    dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.remove('is-over'); });
-  });
-  dz.addEventListener('drop', function (e) {
-    if (e.dataTransfer && e.dataTransfer.files.length) queueFiles(e.dataTransfer.files);
-  });
+  ['dragenter', 'dragover'].forEach(function (ev) { dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.add('is-over'); }); });
+  ['dragleave', 'drop'].forEach(function (ev) { dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.remove('is-over'); }); });
+  dz.addEventListener('drop', function (e) { if (e.dataTransfer && e.dataTransfer.files.length) queueFiles(e.dataTransfer.files); });
 
   $('link-form').addEventListener('submit', async function (ev) {
     ev.preventDefault();
@@ -705,7 +830,6 @@
     } finally { $('t-submit').disabled = false; }
   });
 
-  // Lanjutkan sesi yang masih tersimpan di tab ini.
   (function boot() {
     var saved = App.session.get(KEY_TOKEN);
     if (saved) { token = saved; startApp(); }

@@ -2,8 +2,8 @@
 
 Web absensi dan pusat materi untuk training. Peserta scan QR di kelas, daftar sekali, lalu check-in dan check-out setiap hari dari HP. Di halaman yang sama mereka bisa mengunduh materi. Trainer memantau kehadiran, mengelola buku kontak peserta, dan mengunggah file dari satu dashboard.
 
-- **Halaman peserta** (`index.html`): daftar, check-in/check-out dengan kode harian, unduh materi training.
-- **Dashboard trainer** (`admin.html`): kehadiran langsung, QR dan mode proyektor, absen manual, riwayat per tanggal, materi & file, buku kontak, kelola training.
+- **Halaman peserta** (`index.html`): tab Absen (check-in/check-out dengan kode harian, deretan hari training), Materi (unduh file, saring per kategori), dan Profil.
+- **Dashboard trainer** (`admin.html`): menu sidebar untuk Kelas hari ini (kursi peserta yang bisa diklik untuk detail, QR, mode proyektor), Daftar hadir (saring status, absen manual, riwayat per tanggal), Materi & file, Buku kontak, dan Training.
 
 ## Cara kerja
 

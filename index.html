@@ -85,39 +85,71 @@
 
     <!-- Peserta dikenali -->
     <section id="view-me" class="view" hidden>
-      <p class="hello">Halo,</p>
-      <h1 id="me-name"></h1>
-      <p class="training" id="me-training"></p>
+      <div class="pane" id="pane-absen">
+        <p class="hello" id="greet">Halo,</p>
+        <h1 id="me-name"></h1>
+        <p class="training" id="me-training"></p>
 
-      <div class="status">
-        <p class="status-line" aria-live="polite"><span class="led" id="me-led"></span><span id="me-status"></span></p>
-        <dl class="times">
-          <div><dt>Check-in</dt><dd id="me-in"></dd></div>
-          <div><dt>Check-out</dt><dd id="me-out"></dd></div>
-        </dl>
-        <div class="field" id="code-field" hidden>
-          <label for="code">Kode kehadiran</label>
-          <input id="code" type="text" inputmode="numeric" maxlength="4" autocomplete="one-time-code" aria-describedby="code-hint">
-          <p class="hint" id="code-hint">4 angka di layar trainer. Kalau kamu scan QR di kelas, kode ini terisi sendiri.</p>
+        <div class="status">
+          <p class="status-line" aria-live="polite"><span class="led" id="me-led"></span><span id="me-status"></span></p>
+          <dl class="times">
+            <div><dt>Check-in</dt><dd id="me-in"></dd></div>
+            <div><dt>Check-out</dt><dd id="me-out"></dd></div>
+          </dl>
+          <div class="field" id="code-field" hidden>
+            <label for="code">Kode kehadiran</label>
+            <input id="code" type="text" inputmode="numeric" maxlength="4" autocomplete="one-time-code" aria-describedby="code-hint">
+            <p class="hint" id="code-hint">4 angka di layar trainer. Kalau kamu scan QR di kelas, kode ini terisi sendiri.</p>
+          </div>
+          <p class="notice notice-error" id="me-error" role="alert" hidden></p>
+          <p class="notice notice-ok" id="me-ok" hidden></p>
+          <button class="btn btn-primary btn-block" type="button" id="act"></button>
+          <p class="act-hint" id="act-hint" hidden></p>
+          <button class="link" type="button" id="act-again" hidden>Perbarui jam check-out ke sekarang</button>
         </div>
-        <p class="notice notice-error" id="me-error" role="alert" hidden></p>
-        <p class="notice notice-ok" id="me-ok" hidden></p>
-        <button class="btn btn-primary btn-block" type="button" id="act"></button>
-        <p class="act-hint" id="act-hint" hidden></p>
-        <button class="link" type="button" id="act-again" hidden>Perbarui jam check-out ke sekarang</button>
+
+        <section class="days" id="days" aria-labelledby="days-title" hidden>
+          <div class="days-head">
+            <h2 id="days-title">Kehadiranmu</h2>
+            <p class="muted" id="days-note"></p>
+          </div>
+          <ol class="day-strip" id="day-strip"></ol>
+        </section>
       </div>
 
-      <section class="materials" aria-labelledby="mat-title">
-        <h2 id="mat-title">Materi training</h2>
+      <div class="pane" id="pane-materi" hidden>
+        <h1>Materi training</h1>
         <p class="muted" id="mat-note">Memuat materi…</p>
+        <div class="chips" id="mat-chips" role="group" aria-label="Saring kategori materi"></div>
         <div id="mat-groups"></div>
-      </section>
+        <p class="fineprint mat-safe">File dibagikan trainer lewat Google Drive. Tombol Unduh membuka halaman unduhan Google Drive di tab baru.</p>
+      </div>
 
-      <div class="bottom-link">
-        <button class="link" type="button" id="logout">Bukan kamu? Ganti peserta</button>
+      <div class="pane" id="pane-profil" hidden>
+        <h1>Profil</h1>
+        <dl class="profile" id="profile"></dl>
+        <p class="fineprint">Email dan no HP hanya ditampilkan sebagian untuk melindungi datamu. Kalau ada data yang salah, hubungi trainer.</p>
+        <div class="bottom-link">
+          <button class="link" type="button" id="logout">Bukan kamu? Ganti peserta</button>
+        </div>
       </div>
     </section>
   </main>
+
+  <nav class="tabbar" id="tabbar" aria-label="Menu peserta" hidden>
+    <button class="tab-btn" type="button" data-pane="absen">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.6 2.6L16 9.6"/></svg>
+      <span>Absen</span>
+    </button>
+    <button class="tab-btn" type="button" data-pane="materi">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>
+      <span>Materi</span><span class="badge" id="mat-badge" hidden></span>
+    </button>
+    <button class="tab-btn" type="button" data-pane="profil">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.4-3.7 4.4-5.6 7.5-5.6s6.1 1.9 7.5 5.6"/></svg>
+      <span>Profil</span>
+    </button>
+  </nav>
 
   <script src="assets/config.js"></script>
   <script src="assets/api.js"></script>

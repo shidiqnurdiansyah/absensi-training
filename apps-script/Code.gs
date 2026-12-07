@@ -17,7 +17,7 @@
  */
 
 const TZ = 'Asia/Jakarta';
-const API_VERSION = 2;
+const API_VERSION = 3;
 const MAX_UPLOAD_MB = 20;
 const SESSION_SECONDS = 6 * 60 * 60;
 
@@ -223,9 +223,16 @@ function myStatus_(pid) {
   const p = participantById_(pid);
   if (!p) return { participant: null };
   const today = today_();
-  const a = attendance_(today).rows.filter(function (r) { return r.pid === p.id; })[0];
+  const tmap = trainingMap_();
+  const t = tmap[p.trainingId];
+  const mine = attendance_(null).rows.filter(function (r) { return r.pid === p.id; });
+  const a = mine.filter(function (r) { return r.date === today; })[0];
   return {
-    participant: publicParticipant_(p, trainingMap_()),
+    participant: publicParticipant_(p, tmap),
+    // Disamarkan: siapa pun yang tahu email peserta bisa "masuk", jadi data kontak tidak dibuka penuh.
+    profile: { email: maskEmail_(p.email), phone: maskPhone_(p.phone), office: p.office, registeredAt: p.registeredAt },
+    training: t ? { name: t.name, start: t.start, end: t.end, active: t.active } : null,
+    history: mine.map(function (r) { return { date: r.date, checkIn: r.checkIn, checkOut: r.checkOut }; }),
     today: today,
     todayLabel: dateLabel_(today),
     checkIn: a ? a.checkIn : '',
@@ -309,6 +316,9 @@ function dashboard_(date) {
   const today = today_();
   const d = isDate_(date) ? String(date) : today;
   const tmap = trainingMap_();
+  const allAtt = attendance_(null).rows;
+  const daysPresent = {};
+  allAtt.forEach(function (a) { if (a.checkIn) daysPresent[a.pid] = (daysPresent[a.pid] || 0) + 1; });
   let folderUrl = '';
   try { folderUrl = rootFolder_().getUrl(); } catch (err) { folderUrl = ''; }
   return {
@@ -331,9 +341,10 @@ function dashboard_(date) {
         trainingId: p.trainingId, trainingName: t ? t.name : p.trainingName, registeredAt: p.registeredAt,
       };
     }),
-    attendance: attendance_(d).rows.map(function (a) {
+    attendance: allAtt.filter(function (a) { return a.date === d; }).map(function (a) {
       return { pid: a.pid, checkIn: a.checkIn, checkOut: a.checkOut, inBy: a.inBy, outBy: a.outBy };
     }),
+    daysPresent: daysPresent,
     materials: materials_().map(function (m) {
       const copy = {};
       Object.keys(m).forEach(function (k) { if (k !== '_row') copy[k] = m[k]; });
@@ -867,6 +878,17 @@ function clean_(v, max) {
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, max);
+}
+
+function maskEmail_(email) {
+  const m = /^([^@]*)@(.*)$/.exec(email || '');
+  if (!m) return '';
+  return m[1].slice(0, 2) + '•••@' + m[2];
+}
+
+function maskPhone_(phone) {
+  const d = String(phone || '');
+  return d.length > 7 ? d.slice(0, 4) + '•••' + d.slice(-3) : d;
 }
 
 /** Samakan format no HP Indonesia: +62 812-… / 62812… / 812… → 0812… */

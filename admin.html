@@ -28,178 +28,221 @@
     </form>
   </section>
 
-  <div id="app" hidden>
-    <header class="bar">
-      <div>
-        <h1 data-app-name>Absensi Training</h1>
-        <p class="sub" id="bar-date"></p>
+  <div id="app" class="shell" hidden>
+    <!-- Sidebar: rel rak dengan label patch -->
+    <aside class="rail" id="rail" aria-label="Menu dashboard">
+      <div class="rail-brand">
+        <span class="rail-mark" aria-hidden="true"></span>
+        <span data-app-name>Absensi Training</span>
       </div>
-      <div class="controls">
-        <label>Training
-          <select id="f-training"></select>
-        </label>
-        <label>Tanggal
-          <input type="date" id="f-date">
-        </label>
-        <a class="btn btn-ghost" id="sheet-link" target="_blank" rel="noopener">Buka Google Sheet</a>
-        <button class="btn btn-ghost" type="button" id="logout">Keluar</button>
+      <nav class="rail-nav">
+        <a class="rail-link" href="#kelas" data-view="kelas"><span class="led" id="rl-kelas"></span><span class="rail-label">Kelas hari ini</span><span class="rail-count" id="n-kelas"></span></a>
+        <a class="rail-link" href="#hadir" data-view="hadir"><span class="led"></span><span class="rail-label">Daftar hadir</span><span class="rail-count" id="n-hadir"></span></a>
+        <a class="rail-link" href="#materi" data-view="materi"><span class="led"></span><span class="rail-label">Materi &amp; file</span><span class="rail-count" id="n-materi"></span></a>
+        <a class="rail-link" href="#kontak" data-view="kontak"><span class="led"></span><span class="rail-label">Buku kontak</span><span class="rail-count" id="n-kontak"></span></a>
+        <a class="rail-link" href="#training" data-view="training"><span class="led"></span><span class="rail-label">Training</span><span class="rail-count" id="n-training"></span></a>
+      </nav>
+      <div class="rail-foot">
+        <button class="btn btn-primary" type="button" id="open-projector">Tampilkan di proyektor</button>
+        <a class="rail-sub" id="sheet-link" target="_blank" rel="noopener">Buka Google Sheet</a>
+        <a class="rail-sub" id="drive-link" target="_blank" rel="noopener">Buka folder Drive</a>
+        <button class="rail-sub" type="button" id="logout">Keluar</button>
       </div>
-    </header>
+    </aside>
+    <div class="scrim" id="rail-scrim" hidden></div>
 
-    <main class="page">
-      <div class="top">
-        <section class="faceplate" aria-labelledby="face-title">
-          <div class="face-head">
-            <div>
-              <h2 id="face-title">Kehadiran hari ini</h2>
-              <p class="training-name" id="face-training"></p>
-            </div>
-            <div class="counters" aria-live="polite">
-              <span class="counter"><span class="led on"></span><b id="c-in">0</b> di kelas</span>
-              <span class="counter"><span class="led out"></span><b id="c-out">0</b> sudah check-out</span>
-              <span class="counter"><span class="led"></span><b id="c-none">0</b> belum hadir</span>
-            </div>
+    <div class="main">
+      <header class="topbar">
+        <button class="menu-btn" type="button" id="menu-btn" aria-label="Buka menu" aria-controls="rail" aria-expanded="false">
+          <span></span><span></span><span></span>
+        </button>
+        <div class="topbar-title">
+          <h1 id="view-title">Kelas hari ini</h1>
+          <p class="sub" id="bar-date"></p>
+        </div>
+        <div class="controls">
+          <label>Training
+            <select id="f-training"></select>
+          </label>
+          <label id="date-control">Tanggal
+            <input type="date" id="f-date">
+          </label>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- Kelas hari ini -->
+        <section class="view" id="view-kelas" aria-labelledby="view-title">
+          <div class="top">
+            <section class="faceplate" aria-labelledby="face-title">
+              <div class="face-head">
+                <div>
+                  <h2 id="face-title">Kehadiran hari ini</h2>
+                  <p class="training-name" id="face-training"></p>
+                </div>
+                <div class="counters" aria-live="polite">
+                  <span class="counter"><span class="led on"></span><b id="c-in">0</b> di kelas</span>
+                  <span class="counter"><span class="led out"></span><b id="c-out">0</b> sudah check-out</span>
+                  <span class="counter"><span class="led"></span><b id="c-none">0</b> belum hadir</span>
+                </div>
+              </div>
+              <ol class="ports" id="ports"></ol>
+              <p class="face-empty" id="face-empty" hidden></p>
+              <p class="face-foot" id="face-foot"></p>
+            </section>
+
+            <aside class="qr-card" aria-labelledby="qr-title">
+              <h2 id="qr-title">Absen dari HP</h2>
+              <div class="qr" id="qr"></div>
+              <div class="code-row"><span>Kode hari ini</span><strong class="code" id="code">----</strong></div>
+              <p class="hint">Peserta scan QR ini untuk daftar, check-in, dan mengunduh materi. Kodenya berganti setiap hari, jadi absen hanya bisa dari kelas.</p>
+              <div class="link-row">
+                <input type="text" id="share-link" readonly aria-label="Link halaman peserta">
+                <button class="btn btn-ghost btn-small" type="button" id="copy-link">Salin</button>
+              </div>
+              <label class="check"><input type="checkbox" id="require-code"> Wajib kode harian saat check-in dan check-out</label>
+            </aside>
           </div>
-          <ol class="ports" id="ports"></ol>
-          <p class="face-empty" id="face-empty" hidden></p>
-          <p class="face-foot" id="face-foot"></p>
         </section>
 
-        <aside class="qr-card" aria-labelledby="qr-title">
-          <h2 id="qr-title">Absen dari HP</h2>
-          <div class="qr" id="qr"></div>
-          <div class="code-row"><span>Kode hari ini</span><strong class="code" id="code">----</strong></div>
-          <p class="hint">Peserta scan QR ini untuk daftar, check-in, dan mengunduh materi. Kodenya berganti setiap hari, jadi absen hanya bisa dari kelas.</p>
-          <div class="qr-actions">
-            <button class="btn btn-primary" type="button" id="open-projector">Tampilkan di proyektor</button>
-            <div class="link-row">
-              <input type="text" id="share-link" readonly aria-label="Link halaman peserta">
-              <button class="btn btn-ghost btn-small" type="button" id="copy-link">Salin</button>
-            </div>
+        <!-- Daftar hadir -->
+        <section class="view panel" id="view-hadir" hidden>
+          <div class="panel-head">
+            <div class="chips" role="group" aria-label="Saring status" id="hadir-chips"></div>
+            <input type="search" id="hadir-search" placeholder="Cari nama atau kantor" aria-label="Cari peserta">
           </div>
-          <label class="check"><input type="checkbox" id="require-code"> Wajib kode harian saat check-in dan check-out</label>
-        </aside>
-      </div>
-
-      <div class="tabs" role="tablist" aria-label="Data training">
-        <button class="tab" role="tab" id="tab-hadir" aria-controls="panel-hadir">Daftar hadir</button>
-        <button class="tab" role="tab" id="tab-materi" aria-controls="panel-materi">Materi &amp; file <span class="count" id="count-materi"></span></button>
-        <button class="tab" role="tab" id="tab-kontak" aria-controls="panel-kontak">Buku kontak <span class="count" id="count-kontak"></span></button>
-        <button class="tab" role="tab" id="tab-training" aria-controls="panel-training">Training <span class="count" id="count-training"></span></button>
-      </div>
-
-      <!-- Daftar hadir -->
-      <section class="panel" id="panel-hadir" role="tabpanel" aria-labelledby="tab-hadir">
-        <div class="panel-head"><p id="hadir-note"></p></div>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>No</th><th>Nama</th><th>Kantor asal</th><th>Check-in</th><th>Check-out</th><th>Absen manual</th></tr></thead>
-            <tbody id="hadir-body"></tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- Materi & file -->
-      <section class="panel" id="panel-materi" role="tabpanel" aria-labelledby="tab-materi" hidden>
-        <div class="uploader">
-          <h3>Tambah materi</h3>
-          <div class="up-meta">
-            <div class="field">
-              <label for="u-training">Untuk training</label>
-              <select id="u-training"></select>
-            </div>
-            <div class="field">
-              <label for="u-category">Kategori</label>
-              <select id="u-category"></select>
-            </div>
-            <div class="field">
-              <label for="u-desc">Keterangan (opsional)</label>
-              <input id="u-desc" type="text" maxlength="300" placeholder="Misalnya: dipakai di sesi hari ke-2">
-            </div>
+          <p class="muted" id="hadir-note"></p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>No</th><th>Nama</th><th>Kantor asal</th><th>Check-in</th><th>Check-out</th><th>Absen manual</th></tr></thead>
+              <tbody id="hadir-body"></tbody>
+            </table>
           </div>
-          <label class="check"><input type="checkbox" id="u-visible" checked> Bisa diunduh peserta</label>
+        </section>
 
-          <div class="dropzone" id="dropzone">
-            <strong>Tarik file ke sini</strong>
-            <span class="muted">atau</span>
-            <label class="btn btn-ghost btn-small" for="u-files">Pilih file dari komputer</label>
-            <input id="u-files" type="file" multiple class="sr-only">
-            <span class="muted" id="u-limit">Maksimal 20 MB per file. Bisa beberapa file sekaligus.</span>
+        <!-- Materi & file -->
+        <section class="view panel" id="view-materi" hidden>
+          <div class="uploader">
+            <h3>Tambah materi</h3>
+            <div class="up-meta">
+              <div class="field">
+                <label for="u-training">Untuk training</label>
+                <select id="u-training"></select>
+              </div>
+              <div class="field">
+                <label for="u-category">Kategori</label>
+                <select id="u-category"></select>
+              </div>
+              <div class="field">
+                <label for="u-desc">Keterangan (opsional)</label>
+                <input id="u-desc" type="text" maxlength="300" placeholder="Misalnya: dipakai di sesi hari ke-2">
+              </div>
+            </div>
+            <label class="check"><input type="checkbox" id="u-visible" checked> Bisa diunduh peserta</label>
+            <div class="dropzone" id="dropzone">
+              <strong>Tarik file ke sini</strong>
+              <span class="muted">atau</span>
+              <label class="btn btn-ghost btn-small" for="u-files">Pilih file dari komputer</label>
+              <input id="u-files" type="file" multiple class="sr-only">
+              <span class="muted" id="u-limit">Maksimal 20 MB per file. Bisa beberapa file sekaligus.</span>
+            </div>
+            <ul class="queue" id="queue" aria-live="polite"></ul>
+            <form class="link-form" id="link-form" novalidate>
+              <div class="field">
+                <label for="l-title">Atau tambahkan link: judul</label>
+                <input id="l-title" type="text" maxlength="150" placeholder="Video lab VLAN">
+              </div>
+              <div class="field">
+                <label for="l-url">Alamat link</label>
+                <input id="l-url" type="url" placeholder="https://">
+              </div>
+              <button class="btn btn-ghost" type="submit" id="l-submit">Tambah link</button>
+            </form>
           </div>
-          <ul class="queue" id="queue" aria-live="polite"></ul>
+          <div class="big-files">
+            <span>File lebih dari 20 MB? Taruh di folder Google Drive, lalu ambil ke daftar ini.</span>
+            <button class="btn btn-ghost btn-small" type="button" id="sync-drive">Ambil dari folder Drive</button>
+          </div>
+          <div class="panel-head">
+            <p id="materi-note" class="muted"></p>
+            <input type="search" id="materi-search" placeholder="Cari judul atau nama file" aria-label="Cari materi">
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Materi</th><th>Training</th><th>Kategori</th><th>Diunggah</th><th>Bisa diunduh peserta</th><th>Aksi</th></tr></thead>
+              <tbody id="materi-body"></tbody>
+            </table>
+          </div>
+        </section>
 
-          <form class="link-form" id="link-form" novalidate>
+        <!-- Buku kontak -->
+        <section class="view panel" id="view-kontak" hidden>
+          <div class="panel-head">
+            <p id="kontak-note" class="muted"></p>
+            <input type="search" id="kontak-search" placeholder="Cari nama, kantor, email, atau no HP" aria-label="Cari peserta">
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Nama</th><th>Kantor asal</th><th>Training</th><th>Email</th><th>No HP</th><th>Hadir</th></tr></thead>
+              <tbody id="kontak-body"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Training -->
+        <section class="view panel" id="view-training" hidden>
+          <form class="add-training" id="add-training" novalidate>
             <div class="field">
-              <label for="l-title">Atau tambahkan link: judul</label>
-              <input id="l-title" type="text" maxlength="150" placeholder="Video lab VLAN">
+              <label for="t-name">Nama training baru</label>
+              <input id="t-name" type="text" maxlength="120" placeholder="Contoh: CCNA Batch 12">
             </div>
             <div class="field">
-              <label for="l-url">Alamat link</label>
-              <input id="l-url" type="url" placeholder="https://">
+              <label for="t-start">Mulai</label>
+              <input id="t-start" type="date">
             </div>
-            <button class="btn btn-ghost" type="submit" id="l-submit">Tambah link</button>
+            <div class="field">
+              <label for="t-end">Selesai</label>
+              <input id="t-end" type="date">
+            </div>
+            <button class="btn btn-primary" type="submit" id="t-submit">Tambah training</button>
           </form>
-        </div>
-
-        <div class="big-files">
-          <span>File lebih dari 20 MB? Taruh di folder Google Drive, lalu ambil ke daftar ini.</span>
-          <a class="btn btn-ghost btn-small" id="drive-link" target="_blank" rel="noopener">Buka folder Drive</a>
-          <button class="btn btn-ghost btn-small" type="button" id="sync-drive">Ambil dari folder Drive</button>
-        </div>
-
-        <div class="panel-head">
-          <p id="materi-note"></p>
-          <input type="search" id="materi-search" placeholder="Cari judul atau nama file" aria-label="Cari materi">
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>Materi</th><th>Training</th><th>Kategori</th><th>Diunggah</th><th>Bisa diunduh peserta</th><th>Aksi</th></tr></thead>
-            <tbody id="materi-body"></tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- Buku kontak -->
-      <section class="panel" id="panel-kontak" role="tabpanel" aria-labelledby="tab-kontak" hidden>
-        <div class="panel-head">
-          <p id="kontak-note"></p>
-          <input type="search" id="kontak-search" placeholder="Cari nama, kantor, email, atau no HP" aria-label="Cari peserta">
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>Nama</th><th>Kantor asal</th><th>Training</th><th>Email</th><th>No HP</th><th>Terdaftar</th></tr></thead>
-            <tbody id="kontak-body"></tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- Training -->
-      <section class="panel" id="panel-training" role="tabpanel" aria-labelledby="tab-training" hidden>
-        <form class="add-training" id="add-training" novalidate>
-          <div class="field">
-            <label for="t-name">Nama training baru</label>
-            <input id="t-name" type="text" maxlength="120" placeholder="Contoh: CCNA Batch 12">
+          <p class="muted">Hanya training yang dibuka yang muncul di form pendaftaran peserta. Tutup training yang sudah selesai supaya peserta tidak bisa absen lagi. Materinya tetap bisa diunduh.</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>ID</th><th>Nama training</th><th>Periode</th><th>Peserta</th><th>Dibuka untuk peserta</th></tr></thead>
+              <tbody id="training-body"></tbody>
+            </table>
           </div>
-          <div class="field">
-            <label for="t-start">Mulai</label>
-            <input id="t-start" type="date">
-          </div>
-          <div class="field">
-            <label for="t-end">Selesai</label>
-            <input id="t-end" type="date">
-          </div>
-          <button class="btn btn-primary" type="submit" id="t-submit">Tambah training</button>
-        </form>
-        <p class="muted">Hanya training yang dibuka yang muncul di form pendaftaran peserta. Tutup training yang sudah selesai supaya peserta tidak bisa absen lagi. Materinya tetap bisa diunduh.</p>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>ID</th><th>Nama training</th><th>Periode</th><th>Peserta</th><th>Dibuka untuk peserta</th></tr></thead>
-            <tbody id="training-body"></tbody>
-          </table>
-        </div>
-      </section>
-    </main>
+        </section>
+      </main>
+    </div>
   </div>
+
+  <!-- Detail peserta -->
+  <div class="scrim" id="drawer-scrim" hidden></div>
+  <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="d-name" hidden>
+    <div class="drawer-head">
+      <div class="drawer-port" aria-hidden="true"><span class="port-num" id="d-num"></span><span class="jack"></span><span class="led" id="d-led"></span></div>
+      <button class="btn btn-ghost btn-small" type="button" id="drawer-close">Tutup</button>
+    </div>
+    <h2 id="d-name"></h2>
+    <p class="muted" id="d-sub"></p>
+    <div class="drawer-status">
+      <p class="d-status" id="d-status"></p>
+      <dl class="times">
+        <div><dt>Check-in</dt><dd id="d-in"></dd></div>
+        <div><dt>Check-out</dt><dd id="d-out"></dd></div>
+      </dl>
+      <div class="drawer-actions" id="d-actions"></div>
+    </div>
+    <dl class="d-facts">
+      <div><dt>Email</dt><dd id="d-email"></dd></div>
+      <div><dt>No HP</dt><dd id="d-phone"></dd></div>
+      <div><dt>Total hadir</dt><dd id="d-days"></dd></div>
+      <div><dt>Terdaftar</dt><dd id="d-reg"></dd></div>
+    </dl>
+    <div class="drawer-contact" id="d-contact"></div>
+  </aside>
 
   <!-- Mode proyektor -->
   <div class="projector" id="projector" role="dialog" aria-modal="true" aria-labelledby="pj-title" hidden>
