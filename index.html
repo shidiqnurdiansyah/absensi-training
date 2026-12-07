@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Absensi Training</title>
+  <meta name="description" content="Daftar, check-in, check-out, dan unduh materi training.">
+  <meta name="theme-color" content="#2A3942">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232A3942'/%3E%3Crect x='8' y='11' width='16' height='12' rx='2' fill='%231A252B'/%3E%3Crect x='13' y='19' width='6' height='4' fill='%232A3942'/%3E%3Ccircle cx='24' cy='8' r='3' fill='%232FB36B'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <header class="strip">
+    <div class="strip-inner">
+      <p class="brand" data-app-name>Absensi Training</p>
+      <p class="date" id="today"></p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section id="view-loading" class="view loading" aria-live="polite">Memuat data training…</section>
+
+    <section id="view-error" class="view" hidden>
+      <h1>Belum bisa dibuka</h1>
+      <p class="notice notice-error" id="fatal" style="margin:14px 0 18px"></p>
+      <button class="btn btn-ghost" id="retry" type="button">Coba lagi</button>
+    </section>
+
+    <!-- Pendaftaran -->
+    <section id="view-register" class="view" hidden>
+      <h1>Daftar peserta</h1>
+      <p class="lead">Isi sekali saja. Setelah itu kamu cukup tekan Check-in setiap hari training, dan semua materi bisa diunduh dari sini.</p>
+      <p class="notice notice-info" id="reg-info" hidden style="margin-bottom:16px"></p>
+      <form id="form-register" novalidate>
+        <div class="field">
+          <label for="r-name">Nama lengkap</label>
+          <input id="r-name" type="text" autocomplete="name" required maxlength="100">
+        </div>
+        <div class="field">
+          <label for="r-email">Email</label>
+          <input id="r-email" type="email" autocomplete="email" inputmode="email" required maxlength="120">
+        </div>
+        <div class="field">
+          <label for="r-phone">No HP (WhatsApp)</label>
+          <input id="r-phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="0812…" required maxlength="30">
+        </div>
+        <div class="field">
+          <label for="r-office">Kantor asal</label>
+          <input id="r-office" type="text" autocomplete="organization" placeholder="Nama instansi atau perusahaan" required maxlength="120">
+        </div>
+        <div class="field">
+          <label for="r-training">Training yang sedang diikuti</label>
+          <select id="r-training" required></select>
+        </div>
+        <p class="fineprint">Data ini dipakai trainer untuk mencatat kehadiran dan menghubungi kamu selama training.</p>
+        <p class="notice notice-error" id="reg-error" role="alert" hidden></p>
+        <button class="btn btn-primary btn-block" type="submit" id="reg-submit">Daftar</button>
+      </form>
+      <div class="switch">
+        Sudah pernah daftar?
+        <button class="link" type="button" id="to-login">Masuk pakai email atau no HP</button>
+      </div>
+    </section>
+
+    <!-- Masuk lagi -->
+    <section id="view-login" class="view" hidden>
+      <h1>Masuk</h1>
+      <p class="lead">Pakai email atau no HP yang kamu isi waktu daftar.</p>
+      <form id="form-login" novalidate>
+        <div class="field">
+          <label for="l-id">Email atau no HP</label>
+          <input id="l-id" type="text" autocomplete="email" required maxlength="120">
+        </div>
+        <p class="notice notice-error" id="login-error" role="alert" hidden></p>
+        <button class="btn btn-primary btn-block" type="submit" id="login-submit">Masuk</button>
+      </form>
+      <div class="switch">
+        Belum pernah daftar?
+        <button class="link" type="button" id="to-register">Daftar sebagai peserta baru</button>
+      </div>
+    </section>
+
+    <!-- Peserta dikenali -->
+    <section id="view-me" class="view" hidden>
+      <p class="hello">Halo,</p>
+      <h1 id="me-name"></h1>
+      <p class="training" id="me-training"></p>
+
+      <div class="status">
+        <p class="status-line" aria-live="polite"><span class="led" id="me-led"></span><span id="me-status"></span></p>
+        <dl class="times">
+          <div><dt>Check-in</dt><dd id="me-in"></dd></div>
+          <div><dt>Check-out</dt><dd id="me-out"></dd></div>
+        </dl>
+        <div class="field" id="code-field" hidden>
+          <label for="code">Kode kehadiran</label>
+          <input id="code" type="text" inputmode="numeric" maxlength="4" autocomplete="one-time-code" aria-describedby="code-hint">
+          <p class="hint" id="code-hint">4 angka di layar trainer. Kalau kamu scan QR di kelas, kode ini terisi sendiri.</p>
+        </div>
+        <p class="notice notice-error" id="me-error" role="alert" hidden></p>
+        <p class="notice notice-ok" id="me-ok" hidden></p>
+        <button class="btn btn-primary btn-block" type="button" id="act"></button>
+        <p class="act-hint" id="act-hint" hidden></p>
+        <button class="link" type="button" id="act-again" hidden>Perbarui jam check-out ke sekarang</button>
+      </div>
+
+      <section class="materials" aria-labelledby="mat-title">
+        <h2 id="mat-title">Materi training</h2>
+        <p class="muted" id="mat-note">Memuat materi…</p>
+        <div id="mat-groups"></div>
+      </section>
+
+      <div class="bottom-link">
+        <button class="link" type="button" id="logout">Bukan kamu? Ganti peserta</button>
+      </div>
+    </section>
+  </main>
+
+  <script src="assets/config.js"></script>
+  <script src="assets/api.js"></script>
+  <script src="assets/peserta.js"></script>
+</body>
+</html>

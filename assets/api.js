@@ -1,0 +1,92 @@
+/* Penghubung ke backend Apps Script + utilitas kecil yang dipakai kedua halaman. */
+(function () {
+  var cfg = window.ABSENSI_CONFIG || {};
+
+  /**
+   * Memanggil API. Body dikirim sebagai teks biasa (tanpa header tambahan)
+   * supaya browser tidak mengirim preflight CORS yang tidak didukung Apps Script.
+   */
+  function api(action, params) {
+    var url = cfg.apiUrl || '';
+    if (!/^https:\/\/script\.google(usercontent)?\.com\/.+\/exec/.test(url) && !/^http:\/\/(127\.0\.0\.1|localhost)/.test(url)) {
+      return Promise.reject(new Error('Alamat server belum diatur. Isi apiUrl di assets/config.js dengan URL web app Apps Script (berakhiran /exec).'));
+    }
+    var body = JSON.stringify(Object.assign({ action: action }, params || {}));
+    return fetch(url, { method: 'POST', body: body, redirect: 'follow' })
+      .catch(function () { throw new Error('Koneksi ke server gagal. Periksa internet lalu coba lagi.'); })
+      .then(function (res) {
+        return res.text().then(function (text) {
+          var data;
+          try { data = JSON.parse(text); } catch (e) {
+            throw new Error('Server membalas dengan format yang tidak dikenal. Pastikan web app Apps Script di-deploy dengan akses "Anyone".');
+          }
+          if (data && data.ok) return data.data;
+          throw new Error((data && data.error) || 'Server tidak membalas. Coba lagi.');
+        });
+      });
+  }
+
+  function $(id) { return document.getElementById(id); }
+
+  /** Membuat elemen tanpa innerHTML: isi dari data selalu dipasang sebagai teks. */
+  function el(tag, attrs, children) {
+    var node = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) {
+      var v = attrs[k];
+      if (k === 'text') node.textContent = v;
+      else if (k === 'className') node.className = v;
+      else if (k === 'on') Object.keys(v).forEach(function (ev) { node.addEventListener(ev, v[ev]); });
+      else if (v !== null && v !== undefined && v !== false) node.setAttribute(k, v === true ? '' : v);
+    });
+    (children || []).forEach(function (c) {
+      if (c === null || c === undefined || c === false) return;
+      node.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
+    });
+    return node;
+  }
+
+  function storage(kind) {
+    return {
+      get: function (k) { try { return window[kind].getItem(k); } catch (e) { return null; } },
+      set: function (k, v) { try { window[kind].setItem(k, v); } catch (e) {} },
+      del: function (k) { try { window[kind].removeItem(k); } catch (e) {} }
+    };
+  }
+
+  function setMsg(node, text) {
+    node.textContent = text || '';
+    node.hidden = !text;
+  }
+
+  function fileSize(bytes) {
+    var b = Number(bytes) || 0;
+    if (!b) return '';
+    if (b < 1024) return b + ' B';
+    if (b < 1024 * 1024) return Math.round(b / 1024) + ' KB';
+    return (b / 1024 / 1024).toFixed(b < 10 * 1024 * 1024 ? 1 : 0).replace('.', ',') + ' MB';
+  }
+
+  /** Label pendek untuk jenis file: PDF, PPTX, PKT, LINK… */
+  function fileTag(m) {
+    if (m.kind === 'Link') return 'LINK';
+    var ext = /\.([a-z0-9]{1,5})$/i.exec(m.fileName || '');
+    if (ext) return ext[1].toUpperCase();
+    if (/google-apps\.presentation/.test(m.mimeType)) return 'SLIDE';
+    if (/google-apps\.document/.test(m.mimeType)) return 'DOC';
+    if (/google-apps\.spreadsheet/.test(m.mimeType)) return 'SHEET';
+    return 'FILE';
+  }
+
+  function safeUrl(u) { return /^https?:\/\//i.test(String(u || '')) ? u : null; }
+
+  function applyAppName() {
+    var name = cfg.appName || 'Absensi Training';
+    document.querySelectorAll('[data-app-name]').forEach(function (n) { n.textContent = name; });
+    if (document.title.indexOf('Absensi Training') > -1) document.title = document.title.replace('Absensi Training', name);
+  }
+
+  window.App = {
+    api: api, $: $, el: el, setMsg: setMsg, fileSize: fileSize, fileTag: fileTag, safeUrl: safeUrl,
+    local: storage('localStorage'), session: storage('sessionStorage'), applyAppName: applyAppName
+  };
+})();
