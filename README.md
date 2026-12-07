@@ -3,7 +3,7 @@
 Web absensi dan pusat materi untuk training. Peserta scan QR di kelas, daftar sekali, lalu check-in dan check-out setiap hari dari HP. Di halaman yang sama mereka bisa mengunduh materi. Trainer memantau kehadiran, mengelola buku kontak peserta, dan mengunggah file dari satu dashboard.
 
 - **Halaman peserta** (`index.html`): tab Absen (check-in/check-out dengan kode harian, deretan hari training), Materi (unduh file, saring per kategori), dan Profil.
-- **Dashboard trainer** (`admin.html`): login dengan username, menu sidebar untuk Kelas hari ini (kursi peserta yang bisa diklik untuk detail, QR, mode proyektor), Daftar hadir (saring status, absen manual, riwayat per tanggal), Materi & file, Buku kontak, Training (status Berjalan/Selesai), Report (rekap hadir, foto kegiatan, catatan; cetak/PDF atau Google Docs), dan Akun (beberapa akun trainer).
+- **Dashboard trainer** (`admin.html`): login dengan username, menu sidebar untuk Kelas hari ini (kursi peserta yang bisa diklik untuk detail, QR, mode proyektor), Daftar hadir (saring status, absen manual, riwayat per tanggal), Materi & file, Buku kontak, Training (status Berjalan/Selesai), Kuis (pre-test dan post-test live), Report (rekap hadir, nilai pre/post, foto kegiatan, catatan; cetak/PDF atau Google Docs), dan Akun (beberapa akun trainer).
 
 ## Cara kerja
 
@@ -11,7 +11,7 @@ Web absensi dan pusat materi untuk training. Peserta scan QR di kelas, daftar se
 HP peserta / laptop trainer
         │
         ▼
-GitHub Pages  ──fetch──▶  Google Apps Script (API)  ──▶  Google Sheet  (Peserta, Absensi, Training, Materi)
+GitHub Pages  ──fetch──▶  Google Apps Script (API)  ──▶  Google Sheet  (Peserta, Absensi, Training, Materi, Soal, Kuis, Hasil Kuis, Jawaban Kuis)
 (index.html, admin.html)                              └─▶  Google Drive  (file materi)
 ```
 
@@ -26,6 +26,9 @@ assets/config.js      ← isi URL Apps Script di sini
 assets/api.js         penghubung ke Apps Script
 assets/peserta.js     logika halaman peserta
 assets/admin.js       logika dashboard
+assets/kuis-admin.js  menu Kuis di dashboard: bank soal, sesi, layar proyektor
+assets/kuis.js        kuis di HP peserta
+assets/topology.js    latar topologi jaringan
 assets/style.css      tampilan
 assets/qrcode.js      pembuat QR (MIT, Kazuhiko Arase)
 apps-script/Code.gs   backend, ditempel ke Google Apps Script
@@ -80,6 +83,40 @@ Menu **Report** menyusun rekap untuk satu training: ringkasan kehadiran, tabel h
 - **Cetak / simpan PDF** membuka dialog cetak browser. Pilih *Save as PDF* untuk menyimpan.
 - **Buat Google Docs** membuat dokumen report di folder training di Google Drive, lengkap dengan tabel dan foto. Dokumen ini hanya bisa dibuka pemilik Drive, kecuali kamu membagikannya.
 - Foto kegiatan diperkecil otomatis sebelum diunggah, dan secara bawaan tidak terlihat oleh peserta.
+
+## Kuis pre-test dan post-test
+
+Menu **Kuis** menjalankan kuis live ala Quizizz. Peserta menjawab dari HP dengan tempo masing-masing; setiap soal punya timer, jawaban benar yang lebih cepat dapat poin lebih besar, dan jawaban benar berturut-turut dapat bonus.
+
+1. **Isi bank soal.** Soal dikelompokkan per *set*, misalnya `CCNA - Pre-test` dan `CCNA - Post-test`. Jenisnya pilihan ganda, Benar/Salah, dan jawaban lebih dari satu; setiap soal boleh memakai gambar. Ada tiga cara mengisi:
+   - **Tambah soal** di dashboard (form per soal, termasuk unggah gambar ke folder *Gambar soal* di Drive).
+   - **Tempel banyak soal** dengan format berikut. Pratinjau menandai soal yang salah tulis sebelum disimpan.
+     ```
+     Perintah untuk melihat tabel routing adalah…
+     A. show ip route
+     B. show vlan
+     C. show running-config
+     ANSWER: A
+
+     Pilih dua protokol routing link-state.
+     A. OSPF
+     B. RIP
+     C. IS-IS
+     ANSWER: A, C
+
+     OSPF memakai algoritma Dijkstra.
+     ANSWER: Benar
+     WAKTU: 20
+     PEMBAHASAN: Dijkstra dipakai untuk menghitung shortest path tree.
+     ```
+   - **Langsung di sheet Soal.** Isi kolom Set, Tipe, Pertanyaan, Pilihan A–E, dan Kunci (`B`, `A, C`, atau `Benar`/`Salah`). ID soal diisi otomatis saat dashboard membuka bank soal.
+   Baris output CLI di pertanyaan (misalnya `R1# show ip route` atau kolom tabel) otomatis tampil dengan huruf monospace.
+2. **Buka sesi.** Pilih training di atas, jenis (Pre-test/Post-test), set soal, waktu per soal, lalu **Buka sesi**. Layar proyektor menampilkan QR dan nama peserta yang sudah gabung.
+3. **Peserta gabung** dari halaman peserta: kartu kuis muncul di tab Absen, lalu tekan **Gabung**.
+4. **Mulai kuis** dari layar proyektor. Selama kuis berjalan, proyektor menampilkan papan peringkat live. **Akhiri kuis** menampilkan podium dan analisis per soal (persen benar dan jawaban salah yang paling sering dipilih).
+5. Nilai (0–100) masuk ke sheet **Hasil Kuis**, dan Report training menampilkan perbandingan pre-test dan post-test per peserta.
+
+Kunci jawaban tidak pernah dikirim ke HP peserta sebelum mereka menjawab, dan penilaian dilakukan di server. Opsi **Tampilkan jawaban benar** mengatur apakah peserta melihat kunci dan pembahasan setelah menjawab.
 
 ## Mengubah kode backend
 

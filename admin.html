@@ -51,6 +51,7 @@
         <a class="rail-link" href="#materi" data-view="materi"><span class="led"></span><span class="rail-label">Materi &amp; file</span><span class="rail-count" id="n-materi"></span></a>
         <a class="rail-link" href="#kontak" data-view="kontak"><span class="led"></span><span class="rail-label">Buku kontak</span><span class="rail-count" id="n-kontak"></span></a>
         <a class="rail-link" href="#training" data-view="training"><span class="led"></span><span class="rail-label">Training</span><span class="rail-count" id="n-training"></span></a>
+        <a class="rail-link" href="#kuis" data-view="kuis"><span class="led" id="rl-kuis"></span><span class="rail-label">Kuis</span><span class="rail-count" id="n-kuis"></span></a>
         <a class="rail-link" href="#report" data-view="report"><span class="led"></span><span class="rail-label">Report</span><span class="rail-count" id="n-report"></span></a>
         <a class="rail-link" href="#akun" data-view="akun"><span class="led"></span><span class="rail-label">Akun</span><span class="rail-count" id="n-akun"></span></a>
       </nav>
@@ -230,6 +231,43 @@
             </table>
           </div>
         </section>
+        <!-- Kuis -->
+        <section class="view panel" id="view-kuis" hidden>
+          <div class="quiz-top">
+            <section class="card quiz-session" id="qz-session" aria-live="polite"></section>
+            <section class="card quiz-history" aria-labelledby="qz-hist-title">
+              <div class="qz-head">
+                <h3 id="qz-hist-title">Riwayat sesi</h3>
+                <p class="muted" id="qz-hist-note"></p>
+              </div>
+              <ul class="qz-hist" id="qz-hist"></ul>
+            </section>
+          </div>
+          <section class="card quiz-bank" aria-labelledby="qz-bank-title">
+            <div class="qz-head">
+              <div>
+                <h3 id="qz-bank-title">Bank soal</h3>
+                <p class="muted" id="qz-bank-note">Memuat bank soal…</p>
+              </div>
+              <div class="qz-actions">
+                <button class="btn btn-primary btn-small" type="button" id="qz-new">Tambah soal</button>
+                <button class="btn btn-ghost btn-small" type="button" id="qz-paste">Tempel banyak soal</button>
+                <a class="btn btn-ghost btn-small" id="qz-sheet" target="_blank" rel="noopener">Edit di Google Sheet</a>
+                <button class="btn btn-ghost btn-small" type="button" id="qz-reload">Muat ulang</button>
+              </div>
+            </div>
+            <div class="chips" id="qz-sets" role="group" aria-label="Set soal"></div>
+            <div class="qz-set-bar" id="qz-set-bar" hidden>
+              <p id="qz-set-info"></p>
+              <div class="qz-actions">
+                <button class="btn btn-ghost btn-small" type="button" id="qz-rename">Ganti nama set</button>
+                <button class="btn btn-ghost btn-small btn-danger-text" type="button" id="qz-delset">Hapus set</button>
+              </div>
+            </div>
+            <ol class="q-list" id="qz-list"></ol>
+          </section>
+        </section>
+
         <!-- Report -->
         <section class="view panel" id="view-report" hidden>
           <div class="report-tools no-print">
@@ -322,6 +360,128 @@
     <div class="drawer-contact" id="d-contact"></div>
   </aside>
 
+  <!-- Editor soal -->
+  <div class="scrim" id="qe-scrim" hidden></div>
+  <aside class="drawer drawer-wide" id="q-editor" role="dialog" aria-modal="true" aria-labelledby="qe-title" hidden>
+    <div class="drawer-head">
+      <h2 id="qe-title">Soal baru</h2>
+      <button class="btn btn-ghost btn-small" type="button" id="qe-close">Tutup</button>
+    </div>
+    <form class="qe-form" id="qe-form" novalidate>
+      <div class="qe-row">
+        <div class="field"><label for="qe-set">Set soal</label><input id="qe-set" type="text" list="qe-sets" maxlength="80" placeholder="misal: CCNA - Pre-test" autocomplete="off"><datalist id="qe-sets"></datalist></div>
+        <div class="field qe-no"><label for="qe-no">No</label><input id="qe-no" type="number" min="1" max="999" inputmode="numeric"></div>
+      </div>
+      <fieldset class="seg" id="qe-type">
+        <legend>Tipe soal</legend>
+        <label><input type="radio" name="qe-type" value="Pilihan ganda" checked><span>Pilihan ganda</span></label>
+        <label><input type="radio" name="qe-type" value="Benar/Salah"><span>Benar / Salah</span></label>
+        <label><input type="radio" name="qe-type" value="Pilihan jamak"><span>Jawaban lebih dari satu</span></label>
+      </fieldset>
+      <div class="field">
+        <label for="qe-text">Pertanyaan</label>
+        <textarea id="qe-text" rows="4" maxlength="2000"></textarea>
+        <p class="hint">Baris baru tetap dipertahankan, cocok untuk potongan output CLI.</p>
+      </div>
+      <div class="field qe-image">
+        <span class="qe-label">Gambar (opsional)</span>
+        <div class="qe-img" id="qe-img" hidden><img id="qe-img-el" alt="Pratinjau gambar soal"></div>
+        <div class="qe-img-actions">
+          <label class="btn btn-ghost btn-small" for="qe-file">Pilih gambar</label>
+          <input id="qe-file" type="file" accept="image/png,image/jpeg,image/gif,image/webp" class="sr-only">
+          <button class="btn btn-ghost btn-small btn-danger-text" type="button" id="qe-img-remove" hidden>Hapus gambar</button>
+          <span class="hint" id="qe-img-state"></span>
+        </div>
+      </div>
+      <fieldset class="qe-options" id="qe-options">
+        <legend>Pilihan jawaban</legend>
+        <p class="hint" id="qe-opt-hint">Isi 2 sampai 5 pilihan, lalu tandai jawaban yang benar.</p>
+        <div id="qe-opt-rows"></div>
+      </fieldset>
+      <fieldset class="seg seg-bs" id="qe-bs" hidden>
+        <legend>Jawaban yang benar</legend>
+        <label><input type="radio" name="qe-bs" value="Benar" checked><span>Benar</span></label>
+        <label><input type="radio" name="qe-bs" value="Salah"><span>Salah</span></label>
+      </fieldset>
+      <div class="qe-row">
+        <div class="field"><label for="qe-time">Waktu khusus (detik)</label><input id="qe-time" type="number" min="5" max="600" inputmode="numeric" placeholder="Ikut sesi"></div>
+      </div>
+      <div class="field">
+        <label for="qe-expl">Pembahasan (opsional)</label>
+        <textarea id="qe-expl" rows="2" maxlength="1000"></textarea>
+        <p class="hint">Muncul di HP peserta setelah menjawab, kalau sesinya menampilkan jawaban benar.</p>
+      </div>
+      <p class="notice notice-error" id="qe-error" role="alert" hidden></p>
+      <div class="qe-foot">
+        <button class="btn btn-primary" type="submit" id="qe-save">Simpan soal</button>
+        <button class="btn btn-ghost" type="button" id="qe-save-next">Simpan, lalu soal berikutnya</button>
+        <button class="btn btn-ghost btn-danger-text" type="button" id="qe-delete" hidden>Hapus soal</button>
+      </div>
+    </form>
+  </aside>
+
+  <!-- Tempel banyak soal -->
+  <aside class="drawer drawer-wide" id="q-import" role="dialog" aria-modal="true" aria-labelledby="qi-title" hidden>
+    <div class="drawer-head">
+      <h2 id="qi-title">Tempel banyak soal</h2>
+      <button class="btn btn-ghost btn-small" type="button" id="qi-close">Tutup</button>
+    </div>
+    <div class="field"><label for="qi-set">Masukkan ke set</label><input id="qi-set" type="text" list="qe-sets" maxlength="80" placeholder="misal: CCNA - Pre-test" autocomplete="off"></div>
+    <div class="field">
+      <label for="qi-text">Soal</label>
+      <textarea id="qi-text" rows="12" spellcheck="false" placeholder="Perintah untuk melihat tabel routing adalah…&#10;A. show ip route&#10;B. show vlan&#10;C. show running-config&#10;ANSWER: A&#10;&#10;OSPF memakai algoritma Dijkstra.&#10;ANSWER: Benar"></textarea>
+    </div>
+    <details class="qi-help">
+      <summary>Cara menulis</summary>
+      <ul>
+        <li>Tulis pertanyaan, lalu pilihan <b>A.</b> sampai <b>E.</b> masing-masing satu baris, lalu <b>ANSWER: B</b>. Bisa juga <b>KUNCI:</b> atau <b>JAWABAN:</b>.</li>
+        <li>Jawaban lebih dari satu: <b>ANSWER: A, C</b>.</li>
+        <li>Benar/Salah: cukup pertanyaannya, lalu <b>ANSWER: Benar</b> atau <b>ANSWER: Salah</b>.</li>
+        <li>Opsional di bawah ANSWER: <b>WAKTU: 45</b>, <b>PEMBAHASAN: …</b>, <b>GAMBAR:</b> link Google Drive.</li>
+        <li>Pertanyaan boleh beberapa baris. Nomor di depan pertanyaan (1. 2. …) dibuang otomatis.</li>
+      </ul>
+    </details>
+    <div class="qi-preview" id="qi-preview" aria-live="polite"></div>
+    <p class="notice notice-error" id="qi-error" role="alert" hidden></p>
+    <div class="qe-foot"><button class="btn btn-primary" type="button" id="qi-submit" disabled>Tambahkan soal</button></div>
+  </aside>
+
+  <!-- Layar proyektor kuis -->
+  <div class="qp" id="qp" role="dialog" aria-modal="true" aria-labelledby="qp-title" hidden>
+    <canvas class="qp-topology" id="qp-topology" aria-hidden="true"></canvas>
+    <header class="qp-head">
+      <div class="qp-titles">
+        <p class="qp-kind"><span class="led" id="qp-led"></span><span id="qp-kind">Pre-test</span></p>
+        <h2 id="qp-title"></h2>
+        <p class="qp-sub" id="qp-sub"></p>
+      </div>
+      <div class="qp-actions">
+        <button class="btn btn-primary" type="button" id="qp-start" hidden>Mulai kuis</button>
+        <button class="btn btn-ghost" type="button" id="qp-end" hidden>Akhiri kuis</button>
+        <button class="btn btn-ghost" type="button" id="qp-close">Tutup</button>
+      </div>
+    </header>
+    <section class="qp-lobby" id="qp-lobby" hidden>
+      <div class="qr" id="qp-qr"></div>
+      <div class="qp-lobby-side">
+        <p class="qp-step">Scan QR ini, masuk sebagai peserta, lalu tekan <b>Gabung</b>.</p>
+        <p class="qp-joined"><b id="qp-joined">0</b> <span id="qp-joined-label">peserta sudah gabung</span></p>
+        <ul class="qp-names" id="qp-names"></ul>
+      </div>
+    </section>
+    <section class="qp-board" id="qp-board" hidden>
+      <div class="qp-stats" id="qp-stats"></div>
+      <ol class="qp-rows" id="qp-rows"></ol>
+    </section>
+    <section class="qp-final" id="qp-final" hidden>
+      <div class="qp-podium" id="qp-podium"></div>
+      <div class="qp-analysis">
+        <h3>Analisis soal</h3>
+        <ol id="qp-analysis"></ol>
+      </div>
+    </section>
+  </div>
+
   <!-- Mode proyektor -->
   <div class="projector" id="projector" role="dialog" aria-modal="true" aria-labelledby="pj-title" hidden>
     <div class="qr" id="pj-qr"></div>
@@ -342,5 +502,6 @@
   <script src="assets/qrcode.js"></script>
   <script src="assets/topology.js"></script>
   <script src="assets/admin.js"></script>
+  <script src="assets/kuis-admin.js"></script>
 </body>
 </html>

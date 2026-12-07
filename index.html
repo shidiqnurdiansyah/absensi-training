@@ -94,6 +94,8 @@
         <h1 id="me-name" data-enter style="--d:50"></h1>
         <p class="training" id="me-training" data-enter style="--d:100"></p>
 
+        <section class="pq-card" id="pq-card" aria-live="polite" hidden></section>
+
         <div class="status" id="me-card" data-enter style="--d:170">
           <p class="status-line" aria-live="polite"><span class="led" id="me-led"></span><span id="me-status"></span></p>
           <dl class="times">
@@ -119,6 +121,12 @@
           </div>
           <ol class="day-strip" id="day-strip"></ol>
         </section>
+
+        <section class="pq-scores" id="pq-scores" aria-labelledby="pq-scores-title" hidden>
+          <h2 id="pq-scores-title">Nilai kuis</h2>
+          <div class="pq-score-list" id="pq-score-list"></div>
+          <p class="muted" id="pq-score-note"></p>
+        </section>
       </div>
 
       <div class="pane" id="pane-materi" hidden>
@@ -140,6 +148,66 @@
     </section>
     <p class="topology-hint topology-hint-flow" id="topology-hint" hidden>Ketuk area kosong untuk mengirim ping ke jaringan.</p>
   </main>
+
+  <button class="pq-pill" id="pq-pill" type="button" hidden><span class="led on" aria-hidden="true"></span><span id="pq-pill-text"></span></button>
+
+  <!-- Kuis: layar penuh di atas dashboard -->
+  <section class="pq" id="pq" role="dialog" aria-modal="true" aria-labelledby="pq-kind" hidden>
+    <header class="pq-bar">
+      <button class="pq-x" id="pq-close" type="button" aria-label="Keluar dari kuis">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+      <p class="pq-kind" id="pq-kind">Kuis</p>
+      <p class="pq-points" id="pq-points" aria-live="polite">0 poin</p>
+    </header>
+
+    <div class="pq-screen pq-lobby" id="pq-lobby" hidden>
+      <div class="handshake" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+      <h2 id="pq-lobby-set"></h2>
+      <p class="pq-lobby-wait">Menunggu trainer memulai kuis…</p>
+      <p class="pq-lobby-meta" id="pq-lobby-meta"></p>
+      <p class="pq-lobby-count" id="pq-lobby-count"></p>
+    </div>
+
+    <div class="pq-screen pq-count" id="pq-count" hidden>
+      <p class="pq-count-num" id="pq-count-num" aria-live="assertive">3</p>
+    </div>
+
+    <div class="pq-screen pq-play" id="pq-play" hidden>
+      <div class="pq-progress">
+        <span id="pq-qno">Soal 1</span>
+        <span class="pq-timer"><b id="pq-sec">30</b> detik</span>
+      </div>
+      <div class="pq-timebar" aria-hidden="true"><span id="pq-timefill"></span></div>
+      <figure class="pq-figure" id="pq-figure" hidden><img id="pq-img" alt=""><figcaption>Ketuk gambar untuk memperbesar</figcaption></figure>
+      <div class="pq-question" id="pq-question"></div>
+      <p class="pq-pick" id="pq-pick" hidden></p>
+      <div class="pq-options" id="pq-options"></div>
+      <button class="btn btn-primary btn-block pq-submit" type="button" id="pq-submit" hidden>Kirim jawaban</button>
+      <p class="notice notice-error" id="pq-error" role="alert" hidden></p>
+      <button class="btn btn-ghost btn-block" type="button" id="pq-retry" hidden>Kirim ulang jawaban</button>
+    </div>
+
+    <div class="pq-feedback" id="pq-feedback" role="status" hidden>
+      <p class="pq-fb-title" id="pq-fb-title"></p>
+      <p class="pq-fb-points" id="pq-fb-points"></p>
+      <p class="pq-fb-streak" id="pq-fb-streak" hidden></p>
+      <p class="pq-fb-expl" id="pq-fb-expl" hidden></p>
+      <button class="btn btn-block pq-next" type="button" id="pq-next">Soal berikutnya</button>
+    </div>
+
+    <div class="pq-screen pq-done" id="pq-done" hidden>
+      <h2 id="pq-done-title">Selesai!</h2>
+      <div class="pq-done-score" id="pq-done-score">
+        <p class="pq-done-label">Nilai</p>
+        <p class="pq-done-num" id="pq-done-num">0</p>
+        <p class="pq-done-line"><span id="pq-done-correct"></span><span id="pq-done-points"></span></p>
+      </div>
+      <p class="pq-done-rank" id="pq-done-rank" hidden></p>
+      <p class="pq-done-note" id="pq-done-note"></p>
+      <button class="btn btn-primary btn-block" type="button" id="pq-back">Kembali ke dashboard</button>
+    </div>
+  </section>
 
   <nav class="tabbar" id="tabbar" aria-label="Menu peserta" hidden>
     <svg class="tab-shape" id="tab-shape" aria-hidden="true" focusable="false"><path id="tab-path" d=""/></svg>
@@ -163,6 +231,7 @@
   <script src="assets/config.js"></script>
   <script src="assets/api.js"></script>
   <script src="assets/topology.js"></script>
+  <script src="assets/kuis.js"></script>
   <script src="assets/peserta.js"></script>
 </body>
 </html>

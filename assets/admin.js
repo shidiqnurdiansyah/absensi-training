@@ -1,4 +1,5 @@
-/* Dashboard trainer: sidebar, kelas (kursi/port), daftar hadir, materi, kontak, training, report, akun. */
+/* Dashboard trainer: sidebar, kelas (kursi/port), daftar hadir, materi, kontak, training, report, akun.
+   Menu Kuis ada di kuis-admin.js dan memakai jembatan window.AdminApp di bawah. */
 (function () {
   var api = App.api, $ = App.$, el = App.el;
   var KEY_TOKEN = 'absensiTraining.adminToken';
@@ -11,6 +12,7 @@
     materi: 'Materi & file',
     kontak: 'Buku kontak',
     training: 'Training',
+    kuis: 'Kuis pre-test & post-test',
     report: 'Report training',
     akun: 'Akun'
   };
@@ -110,6 +112,7 @@
     clearInterval(pollTimer);
     closeDrawer();
     closeProjector();
+    if (window.KuisAdmin) KuisAdmin.reset();
     showLogin();
     App.setMsg($('login-error'), message || '');
     me = null;
@@ -172,6 +175,7 @@
     box.classList.remove('is-entering');
     if (!initial && motionOk && prev !== name) { void box.offsetWidth; box.classList.add('is-entering'); }
     moveGlow(!initial);
+    if (window.KuisAdmin) { if (name === 'kuis') KuisAdmin.show(); else if (prev === 'kuis') KuisAdmin.hide(); }
     $('view-title').textContent = VIEWS[name];
     $('date-control').hidden = !(name === 'kelas' || name === 'hadir');
     closeRail();
@@ -227,19 +231,32 @@
 
   /* ---------- Data ---------- */
 
-  async function load(quiet) {
-    if (loading || !token) return;
+  /**
+   * Muat ulang data dashboard. Kalau dipanggil saat pemuatan lain masih berjalan (misalnya trainer
+   * menekan Check-out sesaat setelah login), permintaan itu diantrekan, tidak dibuang, supaya
+   * tabel tidak tertinggal satu putaran polling.
+   */
+  var loadingPromise = null, reloadAgain = false;
+  function load(quiet) {
+    if (!token) return Promise.resolve();
+    if (loading) { reloadAgain = true; return loadingPromise; }
     loading = true;
-    try {
-      data = await call('dashboard', { date: state.date });
-      render();
-      setSync(true);
-    } catch (e) {
-      if (token) setSync(false);
-      if (!quiet && token) toast(e.message, true);
-    } finally {
-      loading = false;
-    }
+    loadingPromise = (async function () {
+      try {
+        do {
+          reloadAgain = false;
+          data = await call('dashboard', { date: state.date });
+          render();
+          setSync(true);
+        } while (reloadAgain && token);
+      } catch (e) {
+        if (token) setSync(false);
+        if (!quiet && token) toast(e.message, true);
+      } finally {
+        loading = false;
+      }
+    })();
+    return loadingPromise;
   }
 
   function trainingById(id) { return data.trainings.filter(function (t) { return t.id === id; })[0] || null; }
@@ -315,6 +332,7 @@
     if (state.drawerPid) renderDrawer();
     if (state.view === 'akun') renderAkun();
     if (state.view === 'report' && (!report || report.training.id !== state.training)) loadReport();
+    if (window.KuisAdmin) KuisAdmin.onData();
   }
 
   function renderRail(people, counts) {
@@ -1029,6 +1047,8 @@
     else sec.appendChild(el('div', { className: 'r-table-wrap' }, [attendanceTable(r)]));
     box.appendChild(sec);
 
+    if (r.quiz) box.appendChild(quizSection(r.quiz));
+
     var ph = el('section', { className: 'r-section' }, [el('h3', { text: 'Foto kegiatan' })]);
     if (!r.photos.length) {
       ph.appendChild(el('p', { className: 'muted', text: 'Belum ada foto. Tambahkan lewat kotak Foto kegiatan di atas.' }));
@@ -1055,6 +1075,51 @@
   }
 
   function fact(label, value) { return el('div', null, [el('dt', { text: label }), el('dd', { text: value })]); }
+
+  function num(n) { return n === null || n === undefined ? '–' : String(n).replace('.', ','); }
+
+  /** Pre-test vs post-test: angka ringkas, lalu per peserta dengan garis perubahan nilai 0–100. */
+  function quizSection(q) {
+    var sec = el('section', { className: 'r-section r-quiz' }, [el('h3', { text: 'Pre-test dan post-test' })]);
+    var line = [q.pre ? 'Pre-test memakai set ' + q.pre.set + ' (' + q.pre.count + ' soal, ' + shortDate(q.pre.date) + ').' : 'Pre-test belum dilaksanakan.',
+      q.post ? 'Post-test memakai set ' + q.post.set + ' (' + q.post.count + ' soal, ' + shortDate(q.post.date) + ').' : 'Post-test belum dilaksanakan.'];
+    sec.appendChild(el('p', { className: 'muted', text: line.join(' ') }));
+    sec.appendChild(el('dl', { className: 'r-facts' }, [
+      fact('Rata-rata pre-test', q.pre ? num(q.pre.avg) : '–'),
+      fact('Rata-rata post-test', q.post ? num(q.post.avg) : '–'),
+      fact('Kenaikan rata-rata', q.both ? (q.gain > 0 ? '+' : '') + num(q.gain) : '–'),
+      fact('Nilai naik', q.both ? q.improved + '/' + q.both : '–')
+    ]));
+    var body = el('tbody');
+    q.rows.forEach(function (row, i) {
+      var d = row.delta;
+      body.appendChild(el('tr', null, [
+        el('td', { text: String(i + 1) }),
+        el('td', { className: 'r-name', text: row.name }),
+        el('td', { className: 'r-office', text: row.office }),
+        el('td', { text: num(row.pre) }),
+        el('td', { text: num(row.post) }),
+        el('td', { className: d === null ? '' : d > 0 ? 'r-up' : d < 0 ? 'r-down' : '', text: d === null ? '–' : (d > 0 ? '+' : '') + d }),
+        el('td', { className: 'r-track-cell' }, [scoreTrack(row.pre, row.post)])
+      ]));
+    });
+    sec.appendChild(el('div', { className: 'r-table-wrap' }, [el('table', { className: 'r-table r-quiz-table' }, [
+      el('thead', null, [el('tr', null, ['No', 'Nama', 'Kantor asal', 'Pre', 'Post', 'Selisih', 'Perubahan 0–100'].map(function (h) { return el('th', { text: h }); }))]),
+      body
+    ])]));
+    return sec;
+  }
+
+  function scoreTrack(pre, post) {
+    var track = el('span', { className: 'r-track', 'aria-hidden': 'true' });
+    if (pre !== null && post !== null) {
+      var lo = Math.min(pre, post), hi = Math.max(pre, post);
+      track.appendChild(el('span', { className: 'r-span' + (post < pre ? ' is-down' : ''), style: 'left:' + lo + '%;width:' + (hi - lo) + '%' }));
+    }
+    if (pre !== null) track.appendChild(el('span', { className: 'r-dot is-pre', style: 'left:' + pre + '%' }));
+    if (post !== null) track.appendChild(el('span', { className: 'r-dot is-post', style: 'left:' + post + '%' }));
+    return track;
+  }
 
   function periodLong(t) {
     if (t.start && t.end) return shortDate(t.start) + ' – ' + shortDate(t.end);
@@ -1259,6 +1324,25 @@
       toast(e.message, true);
     } finally { $('pw-submit').disabled = false; }
   });
+
+  /* ---------- Jembatan untuk modul kuis ---------- */
+
+  window.AdminApp = {
+    call: call,
+    toast: toast,
+    state: state,
+    data: function () { return data; },
+    me: function () { return me; },
+    trainingById: trainingById,
+    pickTraining: pickTraining,
+    participantUrl: participantUrl,
+    qrSvg: qrSvg,
+    readBase64: readBase64,
+    closeRail: closeRail,
+    shortDate: shortDate,
+    reload: function () { return load(true); },
+    isOpen: function () { return !!token && !$('app').hidden; },
+  };
 
   (function boot() {
     $('username').value = App.local.get(KEY_USER) || '';

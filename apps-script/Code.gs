@@ -18,7 +18,7 @@
  */
 
 const TZ = 'Asia/Jakarta';
-const API_VERSION = 4;
+const API_VERSION = 5;
 const MAX_PHOTO_MB = 4;
 const MAX_UPLOAD_MB = 20;
 const SESSION_SECONDS = 6 * 60 * 60;
@@ -30,6 +30,11 @@ const HEADERS = {
   Absensi: ['Tanggal', 'ID Peserta', 'Nama Lengkap', 'ID Training', 'Nama Training', 'Check-in', 'Check-out', 'Check-in oleh', 'Check-out oleh'],
   Training: ['ID Training', 'Nama Training', 'Tanggal Mulai', 'Tanggal Selesai', 'Aktif', 'Status', 'Catatan', 'Link Report'],
   Materi: ['ID Materi', 'Waktu Upload', 'ID Training', 'Judul', 'Kategori', 'Keterangan', 'Jenis', 'Nama File', 'Tipe File', 'Ukuran (byte)', 'ID File Drive', 'Link', 'Bisa Diunduh Peserta'],
+  // Kuis (versi 5)
+  Soal: ['ID Soal', 'Set', 'No', 'Tipe', 'Pertanyaan', 'Pilihan A', 'Pilihan B', 'Pilihan C', 'Pilihan D', 'Pilihan E', 'Kunci', 'Gambar', 'Waktu (detik)', 'Pembahasan', 'Diubah'],
+  Kuis: ['ID Sesi', 'ID Training', 'Nama Training', 'Jenis', 'Set', 'Status', 'Waktu per soal', 'Tampilkan kunci', 'Acak soal', 'Acak pilihan', 'Jumlah soal', 'Dibuka', 'Dimulai', 'Selesai', 'Dibuka oleh'],
+  'Hasil Kuis': ['ID Sesi', 'ID Peserta', 'Nama Lengkap', 'Kantor Asal', 'ID Training', 'Jenis', 'Set', 'Gabung', 'Selesai', 'Dijawab', 'Benar', 'Jumlah soal', 'Nilai', 'Poin', 'Runtun', 'Total waktu (detik)', 'Soal terjawab'],
+  'Jawaban Kuis': ['Waktu', 'ID Sesi', 'ID Peserta', 'Nama Lengkap', 'ID Soal', 'No', 'Jawaban', 'Kunci', 'Benar', 'Waktu (detik)', 'Poin'],
 };
 
 const KATEGORI = ['Materi', 'Modul lab', 'Tugas', 'Referensi', 'Foto kegiatan', 'Dokumen internal'];
@@ -54,6 +59,21 @@ const HOME_FOLDER_NAME = 'Absensi Training';
 const FILES_FOLDER_NAME = 'File Training';
 const UMUM_FOLDER_NAME = 'Umum (semua training)';
 
+// Kuis
+const QZ = { SOAL: 'Soal', SESI: 'Kuis', HASIL: 'Hasil Kuis', JAWABAN: 'Jawaban Kuis' };
+const Q_PG = 'Pilihan ganda';
+const Q_BS = 'Benar/Salah';
+const Q_MULTI = 'Pilihan jamak';
+const Q_TYPES = [Q_PG, Q_BS, Q_MULTI];
+const QUIZ_KINDS = ['Pre-test', 'Post-test'];
+const QZ_LOBI = 'Lobi';
+const QZ_JALAN = 'Berjalan';
+const QZ_SELESAI = 'Selesai';
+const LETTERS = ['A', 'B', 'C', 'D', 'E'];
+const QUIZ_DEFAULT_TIME = 30;
+const QUIZ_IMAGE_FOLDER = 'Gambar soal';
+const NO_SET = 'Tanpa set';
+
 
 /* =================================================================
  * Pintu masuk API
@@ -70,6 +90,11 @@ const ROUTES = {
   checkIn:     function (r) { return selfAttendance_(r.pid, r.code, 'in'); },
   checkOut:    function (r) { return selfAttendance_(r.pid, r.code, 'out'); },
   materials:   function (r) { return myMaterials_(r.pid); },
+  quizState:   function (r) { return quizState_(r.pid); },
+  quizJoin:    function (r) { return quizJoin_(r.pid, r.sid); },
+  quizPlay:    function (r) { return quizPlay_(r.pid, r.sid); },
+  quizAnswer:  function (r) { return quizAnswer_(r.pid, r.sid, r.qid, r.choice, r.ms); },
+  quizImage:   function (r) { return quizImage_(r.pid, r.sid, r.qid); },
 
   // Dashboard trainer
   adminLogin:  function (r) { return adminLogin_(r.username, r.password); },
@@ -96,6 +121,22 @@ const ROUTES = {
   resetAccountPassword: function (r) { requireRole_(requireAdmin_(r.token), ROLE_ADMIN); return resetAccountPassword_(r.username, r.password); },
   deleteAccount: function (r) { return deleteAccount_(r.username, requireRole_(requireAdmin_(r.token), ROLE_ADMIN)); },
   changeMyPassword: function (r) { return changeMyPassword_(requireAdmin_(r.token), r.oldPassword, r.newPassword); },
+
+  // Kuis: bank soal dan sesi live
+  quizBank:        function (r) { requireAdmin_(r.token); return quizBank_(); },
+  saveQuestion:    function (r) { requireAdmin_(r.token); return saveQuestion_(r.question); },
+  deleteQuestion:  function (r) { requireAdmin_(r.token); return deleteQuestion_(r.id); },
+  importQuestions: function (r) { requireAdmin_(r.token); return importQuestions_(r.set, r.questions); },
+  renameSet:       function (r) { requireAdmin_(r.token); return renameSet_(r.from, r.to); },
+  deleteSet:       function (r) { requireAdmin_(r.token); return deleteSet_(r.set); },
+  quizUpload:      function (r) { requireAdmin_(r.token); return quizUpload_(r); },
+  quizAdminImage:  function (r) { requireAdmin_(r.token); return quizAdminImage_(r.id); },
+  quizSessions:    function (r) { requireAdmin_(r.token); return quizSessions_(r.trainingId); },
+  openQuiz:        function (r) { return openQuiz_(r.form, requireAdmin_(r.token)); },
+  startQuiz:       function (r) { requireAdmin_(r.token); return startQuiz_(r.sid); },
+  endQuiz:         function (r) { requireAdmin_(r.token); return endQuiz_(r.sid); },
+  deleteQuiz:      function (r) { requireAdmin_(r.token); return deleteQuiz_(r.sid); },
+  quizLive:        function (r) { requireAdmin_(r.token); return quizLive_(r.sid); },
 };
 
 function doPost(e) {
@@ -246,6 +287,7 @@ function ensureSheets_(ss) {
     if (sh.getLastRow() === 0) {
       sh.getRange(1, 1, 1, HEADERS[name].length).setValues([HEADERS[name]]).setFontWeight('bold');
       sh.setFrozenRows(1);
+      if (name === QZ.SOAL) setupSoalSheet_(sh);
     }
   });
 }
@@ -544,6 +586,7 @@ function dashboard_(date, sess) {
     maxUploadMb: MAX_UPLOAD_MB,
     categories: KATEGORI,
     serverTime: Utilities.formatDate(new Date(), TZ, 'HH:mm'),
+    quizzes: liveSessions_(),
     trainings: trainings_().map(function (t) {
       return { id: t.id, name: t.name, start: t.start, end: t.end, active: t.active, status: t.status, reportUrl: t.reportUrl };
     }),
@@ -899,6 +942,7 @@ function report_(trainingId) {
       .map(function (m) { return { id: m.id, title: m.title, description: m.description }; }),
     materials: mats.filter(function (m) { return m.category !== FOTO && m.category !== 'Dokumen internal'; })
       .map(function (m) { return { title: m.title, category: m.category, kind: m.kind, fileName: m.fileName, visible: m.visible }; }),
+    quiz: quizReport_(t.id, people),
   };
 }
 
@@ -983,6 +1027,33 @@ function reportDoc_(trainingId, sess) {
     table.getRow(cells.length - 1).editAsText().setBold(true);
   } else {
     body.appendParagraph('Belum ada peserta terdaftar di training ini.');
+  }
+
+  if (r.quiz) {
+    const qz = r.quiz;
+    const fmtN = function (n) { return n === null || n === undefined ? '–' : String(n).replace('.', ','); };
+    body.appendParagraph('Pre-test dan post-test').setHeading(H.HEADING2);
+    [['Pre-test', qz.pre], ['Post-test', qz.post]].forEach(function (x) {
+      const i = x[1];
+      body.appendListItem(i
+        ? x[0] + ' (set ' + i.set + ', ' + i.count + ' soal, ' + shortDateId_(i.date) + '): rata-rata ' + fmtN(i.avg) + ' dari ' + i.participants + ' peserta'
+        : x[0] + ': belum dilaksanakan').setGlyphType(DocumentApp.GlyphType.BULLET);
+    });
+    if (qz.both) {
+      body.appendListItem('Kenaikan rata-rata: ' + (qz.gain > 0 ? '+' : '') + fmtN(qz.gain) + ' poin; ' + qz.improved + ' dari ' + qz.both + ' peserta nilainya naik')
+        .setGlyphType(DocumentApp.GlyphType.BULLET);
+    }
+    const qcells = [['No', 'Nama', 'Kantor asal', 'Pre-test', 'Post-test', 'Selisih']];
+    qz.rows.forEach(function (row, i) {
+      qcells.push([String(i + 1), row.name, row.office, fmtN(row.pre), fmtN(row.post),
+        row.delta === null ? '–' : (row.delta > 0 ? '+' : '') + row.delta]);
+    });
+    if (qcells.length > 1) {
+      const qt = body.appendTable(qcells);
+      qt.editAsText().setFontSize(9);
+      const qh = qt.getRow(0);
+      for (let c = 0; c < qh.getNumCells(); c++) qh.getCell(c).setBackgroundColor('#DCE8F7').editAsText().setBold(true);
+    }
   }
 
   if (r.photos.length) {
@@ -1082,6 +1153,916 @@ function validateRegistration_(f) {
   if (office.length < 2) fail_('Kantor asal wajib diisi.');
   if (!trainingId) fail_('Pilih training yang sedang kamu ikuti.');
   return { name: name, email: email, phone: phone, office: office, trainingId: trainingId };
+}
+
+
+/* =================================================================
+ * Kuis: bank soal, sesi pre-test/post-test live, hasil
+ *
+ * Bank soal ada di sheet "Soal" (boleh diedit langsung). Satu set soal
+ * dipakai oleh satu sesi; peserta menjawab dengan tempo masing-masing
+ * (gaya Quizizz) dan penilaian dilakukan di sini, jadi kunci jawaban
+ * tidak pernah dikirim ke HP peserta sebelum mereka menjawab.
+ * ================================================================= */
+
+/** Dropdown Tipe dan catatan cara mengisi di sheet Soal (dilewati kalau tidak didukung). */
+function setupSoalSheet_(sh) {
+  try {
+    const col = HEADERS[QZ.SOAL].indexOf('Tipe') + 1;
+    const rule = SpreadsheetApp.newDataValidation().requireValueInList(Q_TYPES, true).setAllowInvalid(true).build();
+    sh.getRange(2, col, 998, 1).setDataValidation(rule);
+    sh.getRange(1, HEADERS[QZ.SOAL].indexOf('Kunci') + 1).setNote('Huruf pilihan yang benar, misalnya B. Pilihan jamak: A, C. Benar/Salah: tulis Benar atau Salah.');
+    sh.getRange(1, HEADERS[QZ.SOAL].indexOf('Gambar') + 1).setNote('Link Google Drive gambar (diisi otomatis kalau mengunggah dari dashboard).');
+    sh.getRange(1, HEADERS[QZ.SOAL].indexOf('Waktu (detik)') + 1).setNote('Kosongkan untuk memakai waktu per soal dari sesi.');
+    sh.setColumnWidth(HEADERS[QZ.SOAL].indexOf('Pertanyaan') + 1, 360);
+  } catch (err) { /* lingkungan tanpa fitur ini */ }
+}
+
+/* ---------- Bentuk soal ---------- */
+
+function normType_(v) {
+  const x = String(v || '').toLowerCase().replace(/[^a-z]/g, '');
+  if (/^(bs|tf|benar|truefalse|betulsalah)/.test(x)) return Q_BS;
+  if (/^(pj|multi|jamak|pilihanjamak|banyak|checkbox)/.test(x)) return Q_MULTI;
+  return Q_PG;
+}
+
+/** Kunci dari sel atau form: "B", "A, C", "AC", "Benar". Hasil: huruf terurut. */
+function parseKey_(raw, type) {
+  if (Array.isArray(raw)) raw = raw.join(',');
+  const s = String(raw === null || raw === undefined ? '' : raw).trim().toUpperCase();
+  if (!s) return [];
+  if (type === Q_BS) {
+    if (/^(BENAR|BETUL|TRUE|T|B|YA|Y|A|1)$/.test(s)) return ['A'];
+    if (/^(SALAH|FALSE|F|S|TIDAK|N|0)$/.test(s)) return ['B'];
+    return [];
+  }
+  let parts = s.split(/[\s,;/&+]+/).filter(Boolean);
+  if (parts.length === 1 && /^[A-E]{2,5}$/.test(parts[0])) parts = parts[0].split('');
+  const out = [];
+  parts.forEach(function (p) { if (/^[A-E]$/.test(p) && out.indexOf(p) < 0) out.push(p); });
+  return out.sort();
+}
+
+function keyText_(key, type) {
+  if (type === Q_BS) return key[0] === 'A' ? 'Benar' : key[0] === 'B' ? 'Salah' : '';
+  return key.join(', ');
+}
+
+/** Gambar: link Drive (…/d/ID/…, ?id=ID), ID Drive, atau URL https gambar lain. */
+function imageRef_(v) {
+  const s = String(v === null || v === undefined ? '' : v).trim();
+  if (!s) return null;
+  const m = /\/d\/([\w-]{4,})/.exec(s) || /[?&]id=([\w-]{4,})/.exec(s);
+  if (m) return { driveId: m[1] };
+  if (/^[\w-]{20,}$/.test(s)) return { driveId: s };
+  if (/^https:\/\/\S+$/i.test(s)) return { url: s };
+  return null;
+}
+
+function imageInfo_(ref) {
+  if (!ref) return null;
+  if (ref.driveId) return { driveId: ref.driveId, src: 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(ref.driveId) + '&sz=w1600' };
+  return { src: ref.url };
+}
+
+function cleanText_(v, max) {
+  return String(v === null || v === undefined ? '' : v)
+    .replace(/\r\n?/g, '\n')
+    .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+    .slice(0, max);
+}
+
+function num_(v, d) {
+  if (v === '' || v === null || v === undefined) return d;
+  const n = Number(v);
+  return isFinite(n) ? n : d;
+}
+
+function nowText_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss'); }
+
+function questionFromRow_(r) {
+  const declared = normType_(str_(r['Tipe']));
+  const opts = [];
+  if (declared === Q_BS) {
+    opts.push({ key: 'A', text: 'Benar' }, { key: 'B', text: 'Salah' });
+  } else {
+    LETTERS.forEach(function (L) {
+      const t = cleanText_(str_(r['Pilihan ' + L]), 600);
+      if (t) opts.push({ key: L, text: t });
+    });
+  }
+  const key = parseKey_(r['Kunci'], declared);
+  const type = declared === Q_PG && key.length > 1 ? Q_MULTI : declared;
+  const has = {};
+  opts.forEach(function (o) { has[o.key] = true; });
+  const text = cleanText_(str_(r['Pertanyaan']), 2000);
+  const problems = [];
+  if (!text) problems.push('Pertanyaan kosong');
+  if (opts.length < 2) problems.push('Pilihan jawaban kurang dari 2');
+  if (!key.length) problems.push('Kunci jawaban belum diisi');
+  else if (declared !== Q_BS && String(r['Kunci']).toUpperCase().split(/[\s,;/&+]+/).some(function (t) { return t && !/^[A-E]+$/.test(t) && t !== 'DAN'; })) problems.push('Kunci berisi huruf selain A sampai E');
+  else if (key.some(function (k) { return !has[k]; })) problems.push('Kunci menunjuk pilihan yang kosong');
+  const time = Math.round(num_(r['Waktu (detik)'], 0));
+  return {
+    id: str_(r['ID Soal']),
+    set: clean_(str_(r['Set']), 80) || NO_SET,
+    no: num_(r['No'], 0),
+    type: type,
+    text: text,
+    options: opts,
+    key: key,
+    image: str_(r['Gambar']),
+    imageRef: imageRef_(str_(r['Gambar'])),
+    time: time >= 5 ? Math.min(time, 600) : 0,
+    explanation: cleanText_(str_(r['Pembahasan']), 1000),
+    problems: problems,
+    _row: r._row,
+  };
+}
+
+function questions_() {
+  const t = readTable_(QZ.SOAL);
+  const list = t.rows.map(questionFromRow_).filter(function (q) { return q.id || q.text || q.options.length > 2; });
+  return { table: t, list: sortQuestions_(list) };
+}
+
+function sortQuestions_(list) {
+  return list.slice().sort(function (a, b) {
+    if (a.set !== b.set) return a.set.localeCompare(b.set);
+    const an = a.no || 1e6, bn = b.no || 1e6;
+    return an - bn || a._row - b._row;
+  });
+}
+
+/** Soal yang diketik langsung di sheet belum punya ID: beri ID supaya jawaban bisa dicatat. */
+function ensureQuestionIds_() {
+  const peek = readTable_(QZ.SOAL);
+  const needs = peek.rows.some(function (r) { return str_(r['Pertanyaan']) && (!str_(r['ID Soal']) || !str_(r['Set'])); });
+  if (!needs) return;
+  withLock_(function () {
+    const t = readTable_(QZ.SOAL);
+    t.rows.forEach(function (r) {
+      if (!str_(r['Pertanyaan'])) return;
+      if (!str_(r['ID Soal'])) setCell_(t, r._row, 'ID Soal', newId_('Q'));
+      if (!str_(r['Set'])) setCell_(t, r._row, 'Set', NO_SET);
+    });
+  });
+}
+
+function adminQuestion_(q) {
+  return {
+    id: q.id, set: q.set, no: q.no, type: q.type, text: q.text, options: q.options, key: q.key,
+    image: q.image, img: imageInfo_(q.imageRef), time: q.time, explanation: q.explanation, problems: q.problems,
+  };
+}
+
+/* ---------- Bank soal (dashboard) ---------- */
+
+function quizBank_() {
+  ensureQuestionIds_();
+  const Q = questions_();
+  const sets = {};
+  const order = [];
+  Q.list.forEach(function (q) {
+    if (!sets[q.set]) { sets[q.set] = { name: q.set, count: 0, valid: 0 }; order.push(q.set); }
+    sets[q.set].count++;
+    if (!q.problems.length) sets[q.set].valid++;
+  });
+  let sheetUrl = ss_().getUrl();
+  try { sheetUrl += '#gid=' + Q.table.sheet.getSheetId(); } catch (err) { /* tanpa gid */ }
+  return {
+    sets: order.map(function (n) { return sets[n]; }),
+    questions: Q.list.map(adminQuestion_),
+    sheetUrl: sheetUrl,
+    types: Q_TYPES,
+    kinds: QUIZ_KINDS,
+  };
+}
+
+/** Periksa satu soal dari form/tempel. Pilihan kosong di tengah dirapatkan, kuncinya ikut digeser. */
+function validateQuestion_(f, label) {
+  f = f || {};
+  const pre = label ? label + ': ' : '';
+  const set = clean_(f.set, 80);
+  if (!set) fail_(pre + 'Isi nama set soal, misalnya "CCNA - Pre-test".');
+  const type = Q_TYPES.indexOf(f.type) > -1 ? f.type : normType_(f.type);
+  const text = cleanText_(f.text, 2000);
+  if (!text) fail_(pre + 'Pertanyaannya masih kosong.');
+  let options = [];
+  let key = [];
+  if (type === Q_BS) {
+    options = ['Benar', 'Salah'];
+    key = parseKey_(f.key, Q_BS);
+  } else {
+    const raw = (Array.isArray(f.options) ? f.options : []).slice(0, 5);
+    const rawKey = parseKey_(f.key, Q_PG);
+    raw.forEach(function (o, i) {
+      const t = cleanText_(o, 600);
+      if (!t) return;
+      if (rawKey.indexOf(LETTERS[i]) > -1) key.push(LETTERS[options.length]);
+      options.push(t);
+    });
+    if (options.length < 2) fail_(pre + 'Isi minimal dua pilihan jawaban.');
+  }
+  if (!key.length) fail_(pre + 'Tandai jawaban yang benar.');
+  if (type === Q_PG && key.length > 1) fail_(pre + 'Pilihan ganda hanya punya satu jawaban benar. Ganti tipenya ke Pilihan jamak kalau jawabannya lebih dari satu.');
+  const time = Math.round(num_(f.time, 0));
+  if (time && (time < 5 || time > 600)) fail_(pre + 'Waktu per soal antara 5 dan 600 detik, atau kosongkan.');
+  const image = clean_(f.image, 400);
+  if (image && !imageRef_(image)) fail_(pre + 'Gambar harus link Google Drive atau link https.');
+  return {
+    set: set, no: Math.max(0, Math.round(num_(f.no, 0))), type: type, text: text, options: options, key: key,
+    image: image, time: time, explanation: cleanText_(f.explanation, 1000),
+  };
+}
+
+function questionCells_(v) {
+  const o = {
+    'Set': v.set, 'Tipe': v.type, 'Pertanyaan': v.text, 'Kunci': keyText_(v.key, v.type),
+    'Gambar': v.image, 'Waktu (detik)': v.time || '', 'Pembahasan': v.explanation, 'Diubah': nowText_(),
+  };
+  LETTERS.forEach(function (L, i) { o['Pilihan ' + L] = v.type === Q_BS ? '' : (v.options[i] || ''); });
+  if (v.no) o['No'] = v.no;
+  return o;
+}
+
+function nextNo_(list, set) {
+  let max = 0;
+  list.forEach(function (q) { if (q.set === set && q.no > max) max = q.no; });
+  return max + 1;
+}
+
+function saveQuestion_(f) {
+  const v = validateQuestion_(f);
+  const id = clean_(f && f.id, 40);
+  return withLock_(function () {
+    const Q = questions_();
+    if (id) {
+      const q = Q.list.filter(function (x) { return x.id === id; })[0];
+      if (!q) fail_('Soal ini sudah tidak ada di sheet. Muat ulang bank soal.');
+      const cells = questionCells_(v);
+      if (!v.no) cells['No'] = q.no || nextNo_(Q.list, v.set);
+      updateRow_(Q.table, q._row, cells);
+      return { id: id };
+    }
+    const cells = questionCells_(v);
+    cells['ID Soal'] = newId_('Q');
+    if (!v.no) cells['No'] = nextNo_(Q.list, v.set);
+    appendRow_(Q.table, cells);
+    return { id: cells['ID Soal'] };
+  });
+}
+
+function deleteQuestion_(id) {
+  id = clean_(id, 40);
+  return withLock_(function () {
+    const Q = questions_();
+    const q = Q.list.filter(function (x) { return x.id === id; })[0];
+    if (!q) fail_('Soal ini sudah tidak ada di sheet.');
+    Q.table.sheet.deleteRow(q._row);
+    return { id: id };
+  });
+}
+
+function importQuestions_(set, items) {
+  set = clean_(set, 80);
+  if (!set) fail_('Isi nama set untuk soal yang ditempel.');
+  if (!Array.isArray(items) || !items.length) fail_('Belum ada soal yang terbaca.');
+  if (items.length > 300) fail_('Paling banyak 300 soal sekali tempel.');
+  const checked = items.map(function (it, i) { return validateQuestion_(Object.assign({}, it, { set: set }), 'Soal ' + (i + 1)); });
+  return withLock_(function () {
+    const Q = questions_();
+    let no = nextNo_(Q.list, set);
+    const objs = checked.map(function (v) {
+      const cells = questionCells_(v);
+      cells['ID Soal'] = newId_('Q');
+      cells['No'] = no++;
+      return cells;
+    });
+    appendRows_(Q.table, objs);
+    return { added: objs.length, set: set };
+  });
+}
+
+function renameSet_(from, to) {
+  from = clean_(from, 80);
+  to = clean_(to, 80);
+  if (!to) fail_('Isi nama set yang baru.');
+  if (from === to) return { set: to };
+  return withLock_(function () {
+    const Q = questions_();
+    if (Q.list.some(function (q) { return q.set === to; })) fail_('Set "' + to + '" sudah ada. Pakai nama lain.');
+    const rows = Q.list.filter(function (q) { return q.set === from; });
+    if (!rows.length) fail_('Set "' + from + '" tidak ditemukan.');
+    const col = Q.table.col['Set'] + 1;
+    const sh = Q.table.sheet;
+    const n = sh.getLastRow() - 1;
+    const values = sh.getRange(2, col, n, 1).getValues().map(function (r) {
+      const v = str_(r[0]);
+      return [cellValue_(v === from || (!v && from === NO_SET) ? to : v)];
+    });
+    sh.getRange(2, col, n, 1).setValues(values);
+    return { set: to, count: rows.length };
+  });
+}
+
+function deleteSet_(set) {
+  set = clean_(set, 80);
+  if (!set) fail_('Pilih set yang mau dihapus.');
+  return withLock_(function () { return { removed: deleteWhere_(QZ.SOAL, 'Set', set) }; });
+}
+
+function quizImageFolder_() {
+  const root = rootFolder_();
+  const it = root.getFoldersByName(QUIZ_IMAGE_FOLDER);
+  return it.hasNext() ? it.next() : root.createFolder(QUIZ_IMAGE_FOLDER);
+}
+
+function quizUpload_(r) {
+  const name = clean_(r.fileName, 200) || 'gambar-soal.jpg';
+  const mime = clean_(r.mimeType, 80);
+  if (!/^image\/(png|jpeg|gif|webp)$/.test(mime)) fail_('Gambar soal harus JPG, PNG, GIF, atau WebP.');
+  const data = String(r.data || '').replace(/^data:[^,]*,/, '');
+  if (!data) fail_('Gambar kosong.');
+  if (data.length * 3 / 4 > MAX_PHOTO_MB * 1024 * 1024) fail_('Gambar lebih dari ' + MAX_PHOTO_MB + ' MB. Perkecil dulu.');
+  const file = quizImageFolder_().createFile(Utilities.newBlob(Utilities.base64Decode(data), mime, name));
+  const shared = share_(file, true);
+  const id = file.getId();
+  return { image: 'https://drive.google.com/file/d/' + id + '/view', img: imageInfo_({ driveId: id }), shared: shared };
+}
+
+function imageData_(ref) {
+  if (!ref || !ref.driveId) fail_('Soal ini tidak memakai gambar dari Google Drive.');
+  let file;
+  try { file = DriveApp.getFileById(ref.driveId); } catch (err) { fail_('Gambar soal tidak ditemukan di Google Drive.'); }
+  if (file.getSize() > MAX_PHOTO_MB * 1024 * 1024) fail_('Gambar soal lebih dari ' + MAX_PHOTO_MB + ' MB.');
+  const blob = file.getBlob();
+  if (!/^image\//.test(blob.getContentType() || '')) fail_('File gambar soal bukan gambar.');
+  return { mimeType: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes()) };
+}
+
+function quizAdminImage_(id) {
+  const q = questions_().list.filter(function (x) { return x.id === clean_(id, 40); })[0];
+  if (!q) fail_('Soal tidak ditemukan.');
+  return imageData_(q.imageRef);
+}
+
+/* ---------- Sesi ---------- */
+
+function sessions_() {
+  const t = readTable_(QZ.SESI);
+  const list = t.rows.map(function (r) {
+    const time = Math.round(num_(r['Waktu per soal'], QUIZ_DEFAULT_TIME));
+    return {
+      id: str_(r['ID Sesi']),
+      trainingId: str_(r['ID Training']),
+      trainingName: str_(r['Nama Training']),
+      kind: QUIZ_KINDS.indexOf(str_(r['Jenis'])) > -1 ? str_(r['Jenis']) : QUIZ_KINDS[0],
+      set: str_(r['Set']),
+      status: [QZ_LOBI, QZ_JALAN, QZ_SELESAI].indexOf(str_(r['Status'])) > -1 ? str_(r['Status']) : QZ_LOBI,
+      time: time >= 5 ? Math.min(time, 600) : QUIZ_DEFAULT_TIME,
+      showKey: bool_(r['Tampilkan kunci']),
+      shuffle: bool_(r['Acak soal']),
+      shuffleOptions: bool_(r['Acak pilihan']),
+      count: Math.max(0, Math.round(num_(r['Jumlah soal'], 0))),
+      openedAt: str_(r['Dibuka'], t.tz, 'yyyy-MM-dd HH:mm:ss'),
+      startedAt: str_(r['Dimulai'], t.tz, 'yyyy-MM-dd HH:mm:ss'),
+      endedAt: str_(r['Selesai'], t.tz, 'yyyy-MM-dd HH:mm:ss'),
+      by: str_(r['Dibuka oleh']),
+      _row: r._row,
+    };
+  }).filter(function (s) { return s.id; });
+  return { table: t, list: list };
+}
+
+function isLive_(s) { return s.status === QZ_LOBI || s.status === QZ_JALAN; }
+
+function publicSession_(s) {
+  return {
+    id: s.id, trainingId: s.trainingId, trainingName: s.trainingName, kind: s.kind, set: s.set, status: s.status,
+    time: s.time, showKey: s.showKey, shuffle: s.shuffle, shuffleOptions: s.shuffleOptions, count: s.count,
+    openedAt: s.openedAt, startedAt: s.startedAt, endedAt: s.endedAt, by: s.by,
+  };
+}
+
+function sessionById_(sid) {
+  const id = clean_(sid, 40);
+  const s = id ? sessions_().list.filter(function (x) { return x.id === id; })[0] : null;
+  if (!s) fail_('Sesi kuis tidak ditemukan. Muat ulang halaman.');
+  return s;
+}
+
+function cache_() { return CacheService.getScriptCache(); }
+
+/** Sesi yang sedang terbuka (lobi/berjalan), disimpan sebentar di cache karena dibaca setiap polling. */
+function liveSessions_() {
+  const hit = cache_().get('qz:live');
+  if (hit) return JSON.parse(hit);
+  const list = sessions_().list.filter(isLive_).map(publicSession_);
+  cache_().put('qz:live', JSON.stringify(list), 15);
+  return list;
+}
+
+function bustQuiz_(sid) {
+  const c = cache_();
+  c.remove('qz:live');
+  if (sid) { c.remove('qz:board:' + sid); c.remove('qz:an:' + sid); }
+}
+
+/** Soal untuk satu sesi, dibekukan saat sesi dimulai supaya edit di sheet tidak mengubah kuis yang berjalan. */
+function sessionQuestions_(s, fresh) {
+  const key = 'qz:q:' + s.id;
+  if (!fresh) {
+    const hit = cache_().get(key);
+    if (hit) return JSON.parse(hit);
+  }
+  const list = questions_().list.filter(function (q) { return q.set === s.set && !q.problems.length && q.id; })
+    .map(function (q) {
+      return { id: q.id, no: q.no, type: q.type, text: q.text, options: q.options, key: q.key, imageRef: q.imageRef, time: q.time, explanation: q.explanation };
+    });
+  try { cache_().put(key, JSON.stringify(list), 21600); } catch (err) { /* terlalu besar untuk cache: baca ulang dari sheet */ }
+  return list;
+}
+
+function openQuiz_(f, sess) {
+  f = f || {};
+  const t = trainingMap_()[clean_(f.trainingId, 40)];
+  if (!t) fail_('Pilih satu training di bagian atas dulu.');
+  if (!t.active) fail_('Training ini sudah selesai. Sesi kuis hanya bisa dibuka untuk training yang masih berjalan.');
+  const kind = QUIZ_KINDS.indexOf(f.kind) > -1 ? f.kind : fail_('Pilih jenis kuis: Pre-test atau Post-test.');
+  const set = clean_(f.set, 80);
+  ensureQuestionIds_();
+  const valid = questions_().list.filter(function (q) { return q.set === set && !q.problems.length; });
+  if (!set || !valid.length) fail_('Set "' + set + '" belum punya soal yang lengkap. Periksa bank soal.');
+  const time = Math.round(num_(f.time, QUIZ_DEFAULT_TIME));
+  if (time < 5 || time > 600) fail_('Waktu per soal antara 5 dan 600 detik.');
+  return withLock_(function () {
+    const S = sessions_();
+    const live = S.list.filter(function (s) { return s.trainingId === t.id && isLive_(s); })[0];
+    if (live) fail_('Masih ada sesi ' + live.kind + ' yang terbuka untuk training ini. Akhiri sesi itu dulu.');
+    const id = newId_('K');
+    const row = {
+      'ID Sesi': id, 'ID Training': t.id, 'Nama Training': t.name, 'Jenis': kind, 'Set': set, 'Status': QZ_LOBI,
+      'Waktu per soal': time, 'Tampilkan kunci': f.showKey ? 'Ya' : 'Tidak', 'Acak soal': f.shuffle ? 'Ya' : 'Tidak',
+      'Acak pilihan': f.shuffleOptions ? 'Ya' : 'Tidak', 'Jumlah soal': valid.length, 'Dibuka': nowText_(), 'Dibuka oleh': sess.name,
+    };
+    appendRow_(S.table, row);
+    bustQuiz_(id);
+    return publicSession_({
+      id: id, trainingId: t.id, trainingName: t.name, kind: kind, set: set, status: QZ_LOBI, time: time,
+      showKey: !!f.showKey, shuffle: !!f.shuffle, shuffleOptions: !!f.shuffleOptions, count: valid.length,
+      openedAt: row['Dibuka'], startedAt: '', endedAt: '', by: sess.name,
+    });
+  });
+}
+
+function startQuiz_(sid) {
+  return withLock_(function () {
+    const S = sessions_();
+    const s = S.list.filter(function (x) { return x.id === clean_(sid, 40); })[0];
+    if (!s) fail_('Sesi kuis tidak ditemukan.');
+    if (s.status === QZ_SELESAI) fail_('Sesi ini sudah selesai.');
+    if (s.status === QZ_JALAN) return publicSession_(s);
+    const qs = sessionQuestions_(s, true);
+    if (!qs.length) fail_('Set "' + s.set + '" tidak punya soal yang lengkap lagi. Periksa bank soal.');
+    s.status = QZ_JALAN;
+    s.startedAt = nowText_();
+    s.count = qs.length;
+    updateRow_(S.table, s._row, { 'Status': QZ_JALAN, 'Dimulai': s.startedAt, 'Jumlah soal': qs.length });
+    bustQuiz_(s.id);
+    return publicSession_(s);
+  });
+}
+
+function endQuiz_(sid) {
+  return withLock_(function () {
+    const S = sessions_();
+    const s = S.list.filter(function (x) { return x.id === clean_(sid, 40); })[0];
+    if (!s) fail_('Sesi kuis tidak ditemukan.');
+    if (s.status !== QZ_SELESAI) {
+      s.status = QZ_SELESAI;
+      s.endedAt = nowText_();
+      updateRow_(S.table, s._row, { 'Status': QZ_SELESAI, 'Selesai': s.endedAt });
+    }
+    bustQuiz_(s.id);
+    return publicSession_(s);
+  });
+}
+
+function deleteQuiz_(sid) {
+  sid = clean_(sid, 40);
+  return withLock_(function () {
+    const removed = deleteWhere_(QZ.SESI, 'ID Sesi', sid);
+    if (!removed) fail_('Sesi kuis tidak ditemukan.');
+    const results = deleteWhere_(QZ.HASIL, 'ID Sesi', sid);
+    deleteWhere_(QZ.JAWABAN, 'ID Sesi', sid);
+    bustQuiz_(sid);
+    cache_().remove('qz:q:' + sid);
+    return { removed: true, results: results };
+  });
+}
+
+function quizSessions_(trainingId) {
+  const tid = clean_(trainingId, 40);
+  const R = results_().list;
+  return sessions_().list.filter(function (s) { return !tid || s.trainingId === tid; }).map(function (s) {
+    const rs = R.filter(function (r) { return r.sid === s.id; });
+    const scored = rs.filter(function (r) { return r.answered > 0; });
+    const o = publicSession_(s);
+    o.joined = rs.length;
+    o.finished = rs.filter(function (r) { return s.count && r.answered >= s.count; }).length;
+    o.avgScore = scored.length ? Math.round(scored.reduce(function (a, r) { return a + r.score; }, 0) * 10 / scored.length) / 10 : null;
+    return o;
+  }).reverse();
+}
+
+/* ---------- Hasil per peserta ---------- */
+
+function results_() {
+  const t = readTable_(QZ.HASIL);
+  const list = t.rows.map(function (r) {
+    const done = str_(r['Soal terjawab']);
+    return {
+      sid: str_(r['ID Sesi']), pid: str_(r['ID Peserta']), name: str_(r['Nama Lengkap']), office: str_(r['Kantor Asal']),
+      trainingId: str_(r['ID Training']), kind: str_(r['Jenis']), set: str_(r['Set']),
+      joinedAt: str_(r['Gabung'], t.tz, 'yyyy-MM-dd HH:mm:ss'), doneAt: str_(r['Selesai'], t.tz, 'yyyy-MM-dd HH:mm:ss'),
+      answered: num_(r['Dijawab'], 0), correct: num_(r['Benar'], 0), total: num_(r['Jumlah soal'], 0),
+      score: num_(r['Nilai'], 0), points: num_(r['Poin'], 0), streak: num_(r['Runtun'], 0),
+      seconds: num_(r['Total waktu (detik)'], 0), done: done ? done.split(',') : [], _row: r._row,
+    };
+  }).filter(function (r) { return r.sid && r.pid; });
+  return { table: t, list: list };
+}
+
+function progress_(r, s) {
+  const total = s.count || r.total;
+  return {
+    joined: true, answered: r.answered, correct: r.correct, points: r.points, score: r.score, streak: r.streak,
+    total: total, done: total > 0 && r.answered >= total,
+  };
+}
+
+function joinRow_(table, s, p) {
+  const row = {
+    'ID Sesi': s.id, 'ID Peserta': p.id, 'Nama Lengkap': p.name, 'Kantor Asal': p.office, 'ID Training': p.trainingId,
+    'Jenis': s.kind, 'Set': s.set, 'Gabung': nowText_(), 'Dijawab': 0, 'Benar': 0, 'Jumlah soal': s.count,
+    'Nilai': 0, 'Poin': 0, 'Runtun': 0, 'Total waktu (detik)': 0, 'Soal terjawab': '',
+  };
+  const rowNum = appendRow_(table, row);
+  return {
+    sid: s.id, pid: p.id, name: p.name, office: p.office, trainingId: p.trainingId, kind: s.kind, set: s.set,
+    joinedAt: row['Gabung'], doneAt: '', answered: 0, correct: 0, total: s.count, score: 0, points: 0, streak: 0, seconds: 0, done: [], _row: rowNum,
+  };
+}
+
+function quizParticipant_(pid) {
+  ensureReady_();
+  const p = participantById_(pid);
+  if (!p) fail_('Data peserta tidak ditemukan. Masuk lagi pakai email atau no HP.');
+  return p;
+}
+
+function sessionForParticipant_(p, sid) {
+  const s = sessionById_(sid);
+  if (s.trainingId !== p.trainingId) fail_('Sesi kuis ini untuk training lain.');
+  return s;
+}
+
+/** Untuk halaman peserta: sesi yang sedang dibuka di training-nya, dan nilai kuis yang sudah ada. */
+function quizState_(pid) {
+  const p = quizParticipant_(pid);
+  const live = liveSessions_().filter(function (s) { return s.trainingId === p.trainingId; })[0] || null;
+  const R = results_().list;
+  const mine = R.filter(function (r) { return r.pid === p.id; });
+  const latest = {};
+  mine.forEach(function (r) { if (!live || r.sid !== live.id) latest[r.kind] = r; });
+  const out = {
+    session: live ? { id: live.id, kind: live.kind, set: live.set, status: live.status, count: live.count, time: live.time } : null,
+    me: null,
+    joined: 0,
+    results: QUIZ_KINDS.filter(function (k) { return latest[k] && latest[k].answered > 0; }).map(function (k) {
+      const r = latest[k];
+      return { kind: k, set: r.set, score: r.score, correct: r.correct, total: r.total };
+    }),
+  };
+  if (live) {
+    const here = R.filter(function (r) { return r.sid === live.id; });
+    out.joined = here.length;
+    const r = here.filter(function (x) { return x.pid === p.id; })[0];
+    if (r) out.me = progress_(r, live);
+  }
+  return out;
+}
+
+function quizJoin_(pid, sid) {
+  const p = quizParticipant_(pid);
+  const s = sessionForParticipant_(p, sid);
+  if (!isLive_(s)) fail_('Sesi kuis ini sudah ditutup trainer.');
+  return withLock_(function () {
+    const R = results_();
+    const here = R.list.filter(function (x) { return x.sid === s.id; });
+    let r = here.filter(function (x) { return x.pid === p.id; })[0];
+    let joined = here.length;
+    if (!r) { r = joinRow_(R.table, s, p); joined++; }
+    cache_().remove('qz:board:' + s.id);
+    return { status: s.status, me: progress_(r, s), joined: joined };
+  });
+}
+
+/** Urutan acak yang tetap untuk peserta yang sama, jadi muat ulang halaman tidak mengacak lagi. */
+function seeded_(text) {
+  let h = parseInt(hash_(text).slice(0, 8), 16) >>> 0;
+  return function () {
+    h = (h + 0x6D2B79F5) >>> 0;
+    let t = h;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function shuffled_(arr, rnd) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    const tmp = a[i]; a[i] = a[j]; a[j] = tmp;
+  }
+  return a;
+}
+
+/** Soal untuk peserta (tanpa kunci), urutannya, dan soal mana yang sudah dijawab. */
+function quizPlay_(pid, sid) {
+  const p = quizParticipant_(pid);
+  const s = sessionForParticipant_(p, sid);
+  const R = results_();
+  let r = R.list.filter(function (x) { return x.sid === s.id && x.pid === p.id; })[0];
+  if (s.status === QZ_LOBI) return { status: s.status, me: r ? progress_(r, s) : null };
+  if (s.status === QZ_SELESAI) return { status: s.status, me: r ? progress_(r, s) : null, rank: r ? rankOf_(R.list, s.id, p.id) : null };
+  if (!r) r = withLock_(function () {
+    const again = results_();
+    return again.list.filter(function (x) { return x.sid === s.id && x.pid === p.id; })[0] || joinRow_(again.table, s, p);
+  });
+  const qs = sessionQuestions_(s);
+  const order = s.shuffle ? shuffled_(qs, seeded_(s.id + ':' + p.id)) : qs;
+  return {
+    status: s.status,
+    session: { id: s.id, kind: s.kind, set: s.set, count: qs.length, time: s.time, showKey: s.showKey },
+    questions: order.map(function (q, i) {
+      const opts = s.shuffleOptions && q.type !== Q_BS ? shuffled_(q.options, seeded_(s.id + ':' + p.id + ':' + q.id)) : q.options;
+      return {
+        id: q.id, no: i + 1, type: q.type, text: q.text, options: opts, pick: q.type === Q_MULTI ? q.key.length : 1,
+        time: q.time || s.time, image: imageInfo_(q.imageRef),
+      };
+    }),
+    answered: r.done,
+    me: progress_(r, s),
+  };
+}
+
+function rankOf_(list, sid, pid) {
+  const here = list.filter(function (x) { return x.sid === sid; });
+  const mine = here.filter(function (x) { return x.pid === pid; })[0];
+  if (!mine) return null;
+  const above = here.filter(function (x) { return x.points > mine.points || (x.points === mine.points && x.seconds < mine.seconds); }).length;
+  return { rank: above + 1, of: here.length };
+}
+
+/**
+ * Menilai satu jawaban. Tidak memakai kunci global: setiap peserta hanya menulis barisnya
+ * sendiri di Hasil Kuis dan menambah baris di Jawaban Kuis, jadi banyak peserta bisa
+ * menjawab bersamaan tanpa antre.
+ */
+function quizAnswer_(pid, sid, qid, choice, ms) {
+  const p = quizParticipant_(pid);
+  const s = sessionForParticipant_(p, sid);
+  const R = results_();
+  let r = R.list.filter(function (x) { return x.sid === s.id && x.pid === p.id; })[0];
+  if (s.status === QZ_LOBI) fail_('Kuis belum dimulai. Tunggu aba-aba trainer.');
+  if (s.status === QZ_SELESAI) return { ended: true, me: r ? progress_(r, s) : null, rank: r ? rankOf_(R.list, s.id, p.id) : null };
+  const qs = sessionQuestions_(s);
+  const q = qs.filter(function (x) { return x.id === clean_(qid, 40); })[0];
+  if (!q) fail_('Soal ini tidak ada di sesi kuis. Muat ulang halaman.');
+  if (!r) r = withLock_(function () {
+    const again = results_();
+    return again.list.filter(function (x) { return x.sid === s.id && x.pid === p.id; })[0] || joinRow_(again.table, s, p);
+  });
+  if (r.done.indexOf(q.id) > -1) return { already: true, me: progress_(r, s), rank: rankOf_(R.list, s.id, p.id) };
+
+  const valid = {};
+  q.options.forEach(function (o) { valid[o.key] = true; });
+  let picked = [];
+  (Array.isArray(choice) ? choice : String(choice || '').split(/[\s,]+/)).forEach(function (c) {
+    const k = String(c).trim().toUpperCase();
+    if (valid[k] && picked.indexOf(k) < 0) picked.push(k);
+  });
+  picked.sort();
+  if (q.type !== Q_MULTI) picked = picked.slice(0, 1);
+  const limit = q.time || s.time;
+  const sec = Math.max(0, Math.min(limit, num_(ms, limit * 1000) / 1000));
+  const right = picked.length > 0 && picked.join(',') === q.key.join(',');
+
+  const streak = right ? r.streak + 1 : 0;
+  const bonus = right ? Math.min(Math.max(streak - 1, 0), 4) * 50 : 0;
+  const gained = right ? Math.round(500 + 500 * (1 - sec / limit)) + bonus : 0;
+  const total = qs.length;
+  const answered = r.answered + 1;
+  const correct = r.correct + (right ? 1 : 0);
+  const points = r.points + gained;
+  const score = total ? Math.round(correct * 100 / total) : 0;
+  const done = r.done.concat([q.id]);
+  const finished = answered >= total;
+  const seconds = Math.round((r.seconds + sec) * 10) / 10;
+
+  updateRow_(R.table, r._row, {
+    'Dijawab': answered, 'Benar': correct, 'Jumlah soal': total, 'Nilai': score, 'Poin': points, 'Runtun': streak,
+    'Total waktu (detik)': seconds, 'Soal terjawab': done.join(','), 'Selesai': finished ? nowText_() : '',
+  });
+  appendRow_(headerTable_(QZ.JAWABAN), {
+    'Waktu': nowText_(), 'ID Sesi': s.id, 'ID Peserta': p.id, 'Nama Lengkap': p.name, 'ID Soal': q.id, 'No': q.no,
+    'Jawaban': picked.length ? picked.join(', ') : '(waktu habis)', 'Kunci': q.key.join(', '), 'Benar': right ? 'Ya' : 'Tidak',
+    'Waktu (detik)': Math.round(sec * 10) / 10, 'Poin': gained,
+  });
+  SpreadsheetApp.flush();
+  cache_().remove('qz:board:' + s.id);
+
+  const mine = Object.assign({}, r, { answered: answered, correct: correct, points: points, score: score, streak: streak, seconds: seconds });
+  const list = R.list.map(function (x) { return x === r ? mine : x; });
+  if (R.list.indexOf(r) < 0) list.push(mine);
+  return {
+    right: right, timeout: !picked.length, picked: picked, gained: gained, bonus: bonus,
+    key: s.showKey ? q.key : null, explanation: s.showKey ? q.explanation : '',
+    me: progress_(mine, { count: total }), rank: rankOf_(list, s.id, p.id),
+  };
+}
+
+function quizImage_(pid, sid, qid) {
+  const p = quizParticipant_(pid);
+  const s = sessionForParticipant_(p, sid);
+  const q = sessionQuestions_(s).filter(function (x) { return x.id === clean_(qid, 40); })[0];
+  if (!q) fail_('Soal tidak ditemukan.');
+  return imageData_(q.imageRef);
+}
+
+/* ---------- Layar proyektor ---------- */
+
+function quizLive_(sid) {
+  const s = sessionById_(sid);
+  const key = 'qz:board:' + s.id;
+  const hit = cache_().get(key);
+  if (hit) return JSON.parse(hit);
+  const total = s.count;
+  const players = results_().list.filter(function (r) { return r.sid === s.id; }).map(function (r) {
+    return {
+      pid: r.pid, name: r.name, office: r.office, answered: r.answered, correct: r.correct, points: r.points,
+      score: r.score, streak: r.streak, seconds: r.seconds, done: total > 0 && r.answered >= total, joinedAt: r.joinedAt,
+    };
+  }).sort(function (a, b) { return b.points - a.points || a.seconds - b.seconds || a.name.localeCompare(b.name); });
+  const scored = players.filter(function (x) { return x.answered > 0; });
+  const out = {
+    session: publicSession_(s),
+    total: total,
+    players: players,
+    summary: {
+      joined: players.length,
+      finished: players.filter(function (x) { return x.done; }).length,
+      avgScore: scored.length ? Math.round(scored.reduce(function (a, x) { return a + x.score; }, 0) * 10 / scored.length) / 10 : null,
+    },
+    analysis: s.status === QZ_SELESAI ? quizAnalysis_(s) : null,
+  };
+  try { cache_().put(key, JSON.stringify(out), s.status === QZ_SELESAI ? 300 : 2); } catch (err) { /* abaikan */ }
+  return out;
+}
+
+/** Analisis per soal setelah sesi selesai: berapa persen benar dan jawaban salah yang paling sering. */
+function quizAnalysis_(s) {
+  const qs = sessionQuestions_(s);
+  const stat = {};
+  qs.forEach(function (q) { stat[q.id] = { n: 0, right: 0, picks: {} }; });
+  readTable_(QZ.JAWABAN).rows.forEach(function (r) {
+    if (str_(r['ID Sesi']) !== s.id) return;
+    const st = stat[str_(r['ID Soal'])];
+    if (!st) return;
+    st.n++;
+    if (bool_(r['Benar'])) st.right++;
+    else st.picks[str_(r['Jawaban'])] = (st.picks[str_(r['Jawaban'])] || 0) + 1;
+  });
+  return qs.map(function (q, i) {
+    const st = stat[q.id];
+    let wrong = '', most = 0;
+    Object.keys(st.picks).forEach(function (k) { if (st.picks[k] > most) { most = st.picks[k]; wrong = k; } });
+    if (q.type === Q_BS) wrong = wrong === 'A' ? 'Benar' : wrong === 'B' ? 'Salah' : wrong;
+    return {
+      no: i + 1, id: q.id, text: q.text.length > 160 ? q.text.slice(0, 157) + '…' : q.text, type: q.type,
+      key: keyText_(q.key, q.type), answered: st.n, right: st.right,
+      pct: st.n ? Math.round(st.right * 100 / st.n) : null, commonWrong: wrong, commonWrongCount: most,
+    };
+  });
+}
+
+/* ---------- Report ---------- */
+
+/** Nilai pre-test vs post-test per peserta dari sesi terakhir yang sudah selesai untuk tiap jenis. */
+function quizReport_(trainingId, people) {
+  const S = sessions_().list.filter(function (s) { return s.trainingId === trainingId && s.status === QZ_SELESAI; });
+  if (!S.length) return null;
+  const latest = {};
+  S.forEach(function (s) { latest[s.kind] = s; });
+  const R = results_().list;
+  function pick(kind) {
+    const s = latest[kind];
+    if (!s) return null;
+    const map = {};
+    R.forEach(function (r) { if (r.sid === s.id) map[r.pid] = r; });
+    return { s: s, map: map };
+  }
+  const pre = pick('Pre-test'), post = pick('Post-test');
+  const rows = people.map(function (p) {
+    const a = pre && pre.map[p.id], b = post && post.map[p.id];
+    return {
+      name: p.name, office: p.office,
+      pre: a ? a.score : null, post: b ? b.score : null,
+      delta: a && b ? b.score - a.score : null,
+    };
+  });
+  function avg(arr) { return arr.length ? Math.round(arr.reduce(function (x, y) { return x + y; }, 0) * 10 / arr.length) / 10 : null; }
+  function info(x, key) {
+    if (!x) return null;
+    const scores = rows.filter(function (r) { return r[key] !== null; }).map(function (r) { return r[key]; });
+    return { set: x.s.set, count: x.s.count, date: (x.s.startedAt || x.s.openedAt).slice(0, 10), participants: scores.length, avg: avg(scores) };
+  }
+  const both = rows.filter(function (r) { return r.delta !== null; });
+  return {
+    pre: info(pre, 'pre'),
+    post: info(post, 'post'),
+    gain: avg(both.map(function (r) { return r.delta; })),
+    both: both.length,
+    improved: both.filter(function (r) { return r.delta > 0; }).length,
+    rows: rows,
+  };
+}
+
+/* ---------- Bantuan tulis sheet ---------- */
+
+/** Hanya baris judul: untuk menambah baris ke sheet panjang (Jawaban Kuis) tanpa membaca semua isinya. */
+function headerTable_(name) {
+  const sh = sheet_(name);
+  const width = Math.max(sh.getLastColumn(), HEADERS[name].length);
+  const header = sh.getRange(1, 1, 1, width).getValues()[0].map(function (h) { return String(h).trim(); });
+  const col = {};
+  header.forEach(function (h, i) { if (h && !(h in col)) col[h] = i; });
+  HEADERS[name].forEach(function (h) {
+    if (!(h in col)) fail_('Kolom "' + h + '" di sheet ' + name + ' tidak ditemukan. Kembalikan judul kolomnya seperti semula.');
+  });
+  return { sheet: sh, col: col };
+}
+
+/** Ubah beberapa kolom di satu baris dengan sekali tulis. */
+function updateRow_(table, rowNum, obj) {
+  const keys = Object.keys(obj);
+  const idx = keys.map(function (k) { return table.col[k]; });
+  const first = Math.min.apply(null, idx), last = Math.max.apply(null, idx);
+  const range = table.sheet.getRange(rowNum, first + 1, 1, last - first + 1);
+  const row = range.getValues()[0].map(cellValue_);
+  keys.forEach(function (k) { row[table.col[k] - first] = cellValue_(obj[k]); });
+  range.setValues([row]);
+}
+
+function appendRows_(table, objs) {
+  if (!objs.length) return;
+  const width = Math.max.apply(null, Object.keys(table.col).map(function (k) { return table.col[k]; })) + 1;
+  const rows = objs.map(function (obj) {
+    const row = [];
+    for (let i = 0; i < width; i++) row.push('');
+    Object.keys(obj).forEach(function (k) { row[table.col[k]] = cellValue_(obj[k]); });
+    return row;
+  });
+  const start = table.sheet.getLastRow() + 1;
+  table.sheet.getRange(start, 1, rows.length, width).setValues(rows);
+}
+
+/** Hapus semua baris yang kolomnya bernilai tertentu, dengan menulis ulang isi sheet sekali jalan. */
+function deleteWhere_(name, colName, value) {
+  const sh = sheet_(name);
+  const values = sh.getDataRange().getValues();
+  if (values.length < 2) return 0;
+  const head = values[0].map(function (h) { return String(h).trim(); });
+  const c = head.indexOf(colName);
+  if (c < 0) return 0;
+  const width = values[0].length;
+  const keep = [];
+  let removed = 0;
+  for (let i = 1; i < values.length; i++) {
+    if (str_(values[i][c]) === value) { removed++; continue; }
+    keep.push(values[i].map(cellValue_));
+  }
+  if (!removed) return 0;
+  sh.getRange(2, 1, values.length - 1, width).clearContent();
+  if (keep.length) sh.getRange(2, 1, keep.length, width).setValues(keep);
+  return removed;
 }
 
 
@@ -1219,8 +2200,8 @@ function ss_() { return SpreadsheetApp.getActiveSpreadsheet(); }
 
 function sheet_(name) {
   let sh = ss_().getSheetByName(name);
-  if (!sh && name === SHEET.MATERI) {
-    // Sheet Materi ditambahkan di versi 2: buat otomatis kalau belum ada.
+  if (!sh && (name === SHEET.MATERI || name === QZ.SOAL || name === QZ.SESI || name === QZ.HASIL || name === QZ.JAWABAN)) {
+    // Sheet Materi (versi 2) dan sheet kuis (versi 5) dibuat otomatis kalau belum ada.
     ensureSheets_(ss_());
     sh = ss_().getSheetByName(name);
   }

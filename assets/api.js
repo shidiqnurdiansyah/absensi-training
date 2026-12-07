@@ -56,6 +56,32 @@
     return node;
   }
 
+  /**
+   * Teks soal: baris yang tampak seperti CLI (prompt R1# / Switch(config)#, kolom berspasi ganda,
+   * baris menjorok) atau yang diapit ``` ditampilkan sebagai blok kode monospace.
+   */
+  function richText(text) {
+    var frag = document.createDocumentFragment();
+    var buf = [], code = [], fence = false;
+    function flushText() {
+      while (buf.length && !buf[buf.length - 1].trim()) buf.pop();
+      if (buf.length) frag.appendChild(el('p', { className: 'rt-p', text: buf.join('\n') }));
+      buf = [];
+    }
+    function flushCode() { if (code.length) frag.appendChild(el('pre', { className: 'rt-code', text: code.join('\n') })); code = []; }
+    String(text || '').split('\n').forEach(function (line) {
+      if (/^\s*```/.test(line)) { if (fence) { flushCode(); fence = false; } else { flushText(); fence = true; } return; }
+      if (fence) { code.push(line); return; }
+      var cli = /^\s*[\w.\-\/]+(\([\w\-]+\))?[#>]\s?\S/.test(line) || /\S {2,}\S/.test(line) || /^\s{2,}\S/.test(line);
+      if (cli) { flushText(); code.push(line); }
+      else if (!line.trim() && code.length) { flushCode(); }
+      else { flushCode(); buf.push(line); }
+    });
+    flushText();
+    flushCode();
+    return frag;
+  }
+
   function storage(kind) {
     return {
       get: function (k) { try { return window[kind].getItem(k); } catch (e) { return null; } },
@@ -98,6 +124,6 @@
 
   window.App = {
     api: api, serverStatus: serverStatus, $: $, el: el, setMsg: setMsg, fileSize: fileSize, fileTag: fileTag, safeUrl: safeUrl,
-    local: storage('localStorage'), session: storage('sessionStorage'), applyAppName: applyAppName
+    local: storage('localStorage'), session: storage('sessionStorage'), applyAppName: applyAppName, richText: richText
   };
 })();

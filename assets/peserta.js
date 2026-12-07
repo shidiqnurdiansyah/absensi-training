@@ -71,6 +71,7 @@
       box.classList.add('is-entering');
     }
     pane = name;
+    if (window.KuisPeserta) KuisPeserta.onPane(name);
     placeOrb(!instant);
     window.scrollTo(0, 0);
   }
@@ -204,6 +205,7 @@
       showPane('absen', true);
       await enterMe();
       loadMaterials();
+      if (window.KuisPeserta) KuisPeserta.start(me.participant);
     } catch (e) {
       setMsg($('fatal'), e.message);
       show('error');
@@ -528,6 +530,7 @@
   $('to-login').addEventListener('click', function () { show('login'); $('l-id').focus(); });
   $('to-register').addEventListener('click', function () { show('register'); $('r-name').focus(); });
   $('logout').addEventListener('click', function () {
+    if (window.KuisPeserta) KuisPeserta.stop();
     store.del(KEY_PID);
     me = null;
     materials = [];
