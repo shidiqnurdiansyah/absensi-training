@@ -39,11 +39,13 @@
   <div id="app" class="shell" hidden>
     <!-- Sidebar: rel rak dengan label patch -->
     <aside class="rail" id="rail" aria-label="Menu dashboard">
+      <canvas class="rail-topology" id="rail-topology" aria-hidden="true"></canvas>
       <div class="rail-brand">
         <span class="rail-mark" aria-hidden="true"></span>
         <span data-app-name>Absensi Training</span>
       </div>
       <nav class="rail-nav">
+        <span class="rail-glow" id="rail-glow" aria-hidden="true"></span>
         <a class="rail-link" href="#kelas" data-view="kelas"><span class="led" id="rl-kelas"></span><span class="rail-label">Kelas hari ini</span><span class="rail-count" id="n-kelas"></span></a>
         <a class="rail-link" href="#hadir" data-view="hadir"><span class="led"></span><span class="rail-label">Daftar hadir</span><span class="rail-count" id="n-hadir"></span></a>
         <a class="rail-link" href="#materi" data-view="materi"><span class="led"></span><span class="rail-label">Materi &amp; file</span><span class="rail-count" id="n-materi"></span></a>
@@ -53,7 +55,7 @@
         <a class="rail-link" href="#akun" data-view="akun"><span class="led"></span><span class="rail-label">Akun</span><span class="rail-count" id="n-akun"></span></a>
       </nav>
       <div class="rail-foot">
-        <p class="rail-me" id="rail-me"></p>
+        <div class="rail-user"><span class="avatar" id="rail-avatar" aria-hidden="true"></span><p class="rail-me" id="rail-me"></p></div>
         <button class="btn btn-primary" type="button" id="open-projector">Tampilkan di proyektor</button>
         <a class="rail-sub" id="sheet-link" target="_blank" rel="noopener">Buka Google Sheet</a>
         <a class="rail-sub" id="drive-link" target="_blank" rel="noopener">Buka folder Drive</a>
@@ -68,7 +70,10 @@
           <span></span><span></span><span></span>
         </button>
         <div class="topbar-title">
-          <h1 id="view-title">Kelas hari ini</h1>
+          <div class="title-row">
+            <h1 id="view-title">Kelas hari ini</h1>
+            <p class="sync" id="sync" aria-live="polite"><span class="led" id="sync-led"></span><span id="sync-text">Menyambungkan…</span></p>
+          </div>
           <p class="sub" id="bar-date"></p>
         </div>
         <div class="controls">

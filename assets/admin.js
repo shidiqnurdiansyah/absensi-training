@@ -33,6 +33,9 @@
 
   var topo = window.Topology ? Topology.mount($('login-topology'), { target: $('login') }) : null;
   if (!topo || topo.reducedMotion) $('topology-hint').hidden = true;
+  var motionOk = !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  var railTopo = null;   // latar jaringan tenang di sidebar, dibuat saat dashboard pertama kali dibuka
+  var arriveTimer = 0;
 
   function checkServer() {
     $('server-led').className = 'led';
@@ -47,8 +50,12 @@
   }
 
   function showLogin() {
+    clearTimeout(arriveTimer);
+    document.body.classList.remove('arriving');
+    $('login').classList.remove('is-leaving');
     $('app').hidden = true;
     $('login').hidden = false;
+    if (railTopo) railTopo.pause();
     if (topo) topo.resume();
     checkServer();
   }
@@ -87,7 +94,7 @@
       App.session.set(KEY_TOKEN, token);
       App.local.set(KEY_USER, res.me.username);
       $('password').value = '';
-      startApp();
+      startApp(true);
     } catch (e) {
       App.setMsg(err, e.message);
     } finally {
@@ -112,16 +119,37 @@
     ($('username').value ? $('password') : $('username')).focus();
   }
 
-  function startApp() {
-    if (topo) topo.pause();
-    $('login').hidden = true;
+  /**
+   * Buka dashboard. Setelah login (animate), dashboard sudah tersusun di bawah layar login,
+   * lalu kartu login menyusut, ping menyebar, dan layar login memudar membuka sidebar dan isi.
+   */
+  function startApp(animate) {
+    var login = $('login');
     $('app').hidden = false;
-    showView(viewFromHash());
+    if (!railTopo && window.Topology) railTopo = Topology.mount($('rail-topology'), { target: $('rail'), maxNodes: 28 });
+    if (railTopo) { railTopo.setCalm(true); railTopo.resume(); }
+    showView(viewFromHash(), true);
     load();
     clearInterval(pollTimer);
     pollTimer = setInterval(function () {
       if (document.visibilityState === 'visible' && !uploading) load(true);
     }, POLL_MS);
+    clearTimeout(arriveTimer);
+    if (animate && motionOk && !login.hidden) {
+      var card = $('login-form').getBoundingClientRect(), c = $('login-topology').getBoundingClientRect();
+      if (topo) topo.ping(card.left - c.left + card.width / 2, card.top - c.top + card.height / 2);
+      login.classList.add('is-leaving');
+      document.body.classList.add('arriving');
+      arriveTimer = setTimeout(function () {
+        login.hidden = true;
+        login.classList.remove('is-leaving');
+        document.body.classList.remove('arriving');
+        if (topo) topo.pause();
+      }, 1150);
+    } else {
+      if (topo) topo.pause();
+      login.hidden = true;
+    }
   }
 
   /* ---------- Navigasi ---------- */
@@ -131,7 +159,8 @@
     return VIEWS[v] ? v : 'kelas';
   }
 
-  function showView(name) {
+  function showView(name, initial) {
+    var prev = state.view;
     state.view = name;
     Object.keys(VIEWS).forEach(function (v) { $('view-' + v).hidden = v !== name; });
     document.querySelectorAll('.rail-link').forEach(function (a) {
@@ -139,6 +168,10 @@
       a.classList.toggle('is-active', on);
       if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
+    var box = $('view-' + name);
+    box.classList.remove('is-entering');
+    if (!initial && motionOk && prev !== name) { void box.offsetWidth; box.classList.add('is-entering'); }
+    moveGlow(!initial);
     $('view-title').textContent = VIEWS[name];
     $('date-control').hidden = !(name === 'kelas' || name === 'hadir');
     closeRail();
@@ -148,6 +181,31 @@
   }
 
   window.addEventListener('hashchange', function () { if (token) showView(viewFromHash()); });
+
+  /** Penanda menu aktif yang meluncur di sidebar. */
+  function moveGlow(animate) {
+    var glow = $('rail-glow');
+    var link = document.querySelector('.rail-link.is-active');
+    if (!glow || !link || $('app').hidden) return;
+    if (!animate || !motionOk) glow.classList.add('no-anim');
+    glow.style.transform = 'translateY(' + link.offsetTop + 'px)';
+    glow.style.height = link.offsetHeight + 'px';
+    glow.classList.add('is-ready');
+    if (glow.classList.contains('no-anim')) { void glow.offsetWidth; glow.classList.remove('no-anim'); }
+  }
+  window.addEventListener('resize', function () { moveGlow(false); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { moveGlow(false); });
+  document.querySelectorAll('.content > .view').forEach(function (v) {
+    v.addEventListener('animationend', function (e) { if (e.animationName === 'view-in') v.classList.remove('is-entering'); });
+  });
+
+  /** Lampu sinkron di topbar: hijau berkedip tiap data diperbarui, merah kalau gagal. */
+  function setSync(ok) {
+    var led = $('sync-led');
+    led.className = 'led ' + (ok ? 'on' : 'bad');
+    if (ok && motionOk) { void led.offsetWidth; led.classList.add('flash'); }
+    $('sync-text').textContent = ok ? 'Tersinkron ' + (data && data.serverTime ? data.serverTime : '') : 'Gagal sinkron, dicoba lagi';
+  }
 
   function openRail() {
     $('rail').classList.add('is-open');
@@ -175,7 +233,9 @@
     try {
       data = await call('dashboard', { date: state.date });
       render();
+      setSync(true);
     } catch (e) {
+      if (token) setSync(false);
       if (!quiet && token) toast(e.message, true);
     } finally {
       loading = false;
@@ -274,6 +334,8 @@
     line.textContent = '';
     line.appendChild(el('b', { text: me.name }));
     line.appendChild(document.createTextNode(me.username + ', ' + me.role));
+    var parts = String(me.name || me.username || '?').trim().split(/\s+/);
+    $('rail-avatar').textContent = (parts[0].charAt(0) + (parts.length > 1 ? parts[parts.length - 1].charAt(0) : '')).toUpperCase();
   }
 
   function renderTrainingSelect() {
