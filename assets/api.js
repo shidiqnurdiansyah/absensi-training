@@ -26,6 +26,17 @@
       });
   }
 
+  /** Cek cepat apakah backend Apps Script bisa dijangkau (GET ringan, tanpa data). */
+  function serverStatus() {
+    var url = cfg.apiUrl || '';
+    if (!/^https:\/\/script\.google(usercontent)?\.com\/.+\/exec/.test(url) && !/^http:\/\/(127\.0\.0\.1|localhost)/.test(url)) {
+      return Promise.reject(new Error('Alamat server belum diatur'));
+    }
+    return fetch(url, { redirect: 'follow' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) { if (d && d.ok) return d.data; throw new Error('Server tidak membalas'); });
+  }
+
   function $(id) { return document.getElementById(id); }
 
   /** Membuat elemen tanpa innerHTML: isi dari data selalu dipasang sebagai teks. */
@@ -86,7 +97,7 @@
   }
 
   window.App = {
-    api: api, $: $, el: el, setMsg: setMsg, fileSize: fileSize, fileTag: fileTag, safeUrl: safeUrl,
+    api: api, serverStatus: serverStatus, $: $, el: el, setMsg: setMsg, fileSize: fileSize, fileTag: fileTag, safeUrl: safeUrl,
     local: storage('localStorage'), session: storage('sessionStorage'), applyAppName: applyAppName
   };
 })();

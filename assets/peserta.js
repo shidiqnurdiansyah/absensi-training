@@ -15,10 +15,16 @@
 
   App.applyAppName();
 
+  var topo = window.Topology ? Topology.mount($('topology'), { target: document.body, maxNodes: 70 }) : null;
+
   function show(view) {
     ['loading', 'error', 'register', 'login', 'me'].forEach(function (v) { $('view-' + v).hidden = v !== view; });
     $('tabbar').hidden = view !== 'me';
     document.body.classList.toggle('has-tabbar', view === 'me');
+    var entry = view !== 'me';
+    document.body.classList.toggle('entry', entry);
+    if (topo) { if (entry) topo.resume(); else topo.pause(); }
+    $('topology-hint').hidden = !(entry && topo && !topo.reducedMotion) || view === 'loading';
     window.scrollTo(0, 0);
   }
 

@@ -16,7 +16,9 @@
 
   <!-- Login -->
   <section id="login" class="login-screen">
+    <canvas class="topology" id="login-topology" aria-hidden="true"></canvas>
     <form id="login-form" class="login-card" novalidate>
+      <p class="login-brand"><span class="rail-mark" aria-hidden="true"></span><span data-app-name>Absensi Training</span></p>
       <h1>Dashboard trainer</h1>
       <p>Masuk dengan akun trainer-mu.</p>
       <div class="field">
@@ -29,7 +31,9 @@
       </div>
       <p class="notice notice-error" id="login-error" role="alert" hidden></p>
       <button class="btn btn-primary" type="submit" id="login-submit">Buka dashboard</button>
+      <p class="server-status" id="server-status"><span class="led" id="server-led"></span><span id="server-text">Memeriksa server…</span></p>
     </form>
+    <p class="topology-hint" id="topology-hint">Klik area kosong untuk mengirim ping ke jaringan.</p>
   </section>
 
   <div id="app" class="shell" hidden>
@@ -331,6 +335,7 @@
   <script src="assets/config.js"></script>
   <script src="assets/api.js"></script>
   <script src="assets/qrcode.js"></script>
+  <script src="assets/topology.js"></script>
   <script src="assets/admin.js"></script>
 </body>
 </html>

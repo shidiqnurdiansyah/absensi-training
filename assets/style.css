@@ -188,10 +188,40 @@ body.has-tabbar .wrap { padding-bottom: 110px; }
    Dashboard trainer
    ====================================================================== */
 body.admin { font-size: 16px; }
-.login-screen { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: var(--chassis); }
-.login-card { width: 100%; max-width: 380px; background: var(--surface); border-radius: 12px; padding: 28px 26px; display: grid; gap: 16px; border-top: 4px solid var(--fiber); }
+.login-screen {
+  position: relative; isolation: isolate; overflow: hidden;
+  min-height: 100vh; display: grid; place-items: center; padding: 24px;
+  background: radial-gradient(1100px 700px at 72% 18%, #17406F 0%, var(--chassis) 55%, #071528 100%);
+}
+.login-card {
+  position: relative; width: 100%; max-width: 390px; background: #FFFFFF; border-radius: 12px;
+  padding: 26px 26px 18px; display: grid; gap: 16px; border-top: 4px solid var(--fiber);
+  box-shadow: 0 28px 70px rgba(3,10,22,.5);
+}
 .login-card h1 { font-size: 32px; }
 .login-card p { color: var(--ink-2); }
+.login-brand { display: flex; align-items: center; gap: 10px; font: 700 16px var(--font-cond); color: var(--ink-2); margin-bottom: -6px; }
+.login-brand .rail-mark::after { background: #FFFFFF; }
+.server-status { display: flex; align-items: center; gap: 8px; font-size: 13.5px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+.led.bad { background: #E5533D; box-shadow: 0 0 0 3px rgba(229,83,61,.22); }
+
+/* Latar topologi jaringan */
+.login-screen::before, body.entry::before {
+  content: ''; position: absolute; inset: 0; z-index: -2; pointer-events: none;
+  background-image: linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px);
+  background-size: 44px 44px;
+}
+.topology { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; display: block; }
+.topology-hint { position: absolute; left: 0; right: 0; bottom: 18px; text-align: center; font-size: 13px; color: #8CA3BF; pointer-events: none; }
+.topology-fixed, .topology-hint-flow { display: none; }
+body.entry { background: radial-gradient(900px 600px at 80% 10%, #17406F 0%, var(--chassis) 55%, #071528 100%) fixed; min-height: 100vh; position: relative; isolation: isolate; }
+body.entry::before { position: fixed; }
+body.entry .topology-fixed { display: block; position: fixed; }
+body.entry .topology-hint-flow { display: block; position: static; margin-top: 18px; }
+body.entry .strip { background: rgba(13,35,64,.82); backdrop-filter: blur(6px); }
+body.entry .wrap { padding-top: clamp(56px, 13vh, 132px); padding-bottom: 48px; }
+body.entry .wrap > .view { background: #FFFFFF; border-radius: 14px; padding: 24px 20px 26px; box-shadow: 0 24px 60px rgba(3,10,22,.45); border-top: 4px solid var(--fiber); }
+body.entry .wrap > .view.loading { padding: 26px 20px; }
 
 /* Kerangka: sidebar (rel rak) + konten */
 .shell { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100vh; }

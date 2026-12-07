@@ -31,6 +31,28 @@
 
   App.applyAppName();
 
+  var topo = window.Topology ? Topology.mount($('login-topology'), { target: $('login') }) : null;
+  if (!topo || topo.reducedMotion) $('topology-hint').hidden = true;
+
+  function checkServer() {
+    $('server-led').className = 'led';
+    $('server-text').textContent = 'Memeriksa server…';
+    App.serverStatus().then(function (info) {
+      $('server-led').className = 'led on';
+      $('server-text').textContent = 'Server terhubung, API versi ' + info.version + '.';
+    }, function (e) {
+      $('server-led').className = 'led bad';
+      $('server-text').textContent = 'Server belum terjangkau: ' + e.message + '.';
+    });
+  }
+
+  function showLogin() {
+    $('app').hidden = true;
+    $('login').hidden = false;
+    if (topo) topo.resume();
+    checkServer();
+  }
+
   function call(action, params) {
     return api(action, Object.assign({ token: token }, params || {})).catch(function (e) {
       if (/Sesi admin berakhir/.test(e.message)) logout(e.message);
@@ -81,8 +103,7 @@
     clearInterval(pollTimer);
     closeDrawer();
     closeProjector();
-    $('app').hidden = true;
-    $('login').hidden = false;
+    showLogin();
     App.setMsg($('login-error'), message || '');
     me = null;
     report = null;
@@ -92,6 +113,7 @@
   }
 
   function startApp() {
+    if (topo) topo.pause();
     $('login').hidden = true;
     $('app').hidden = false;
     showView(viewFromHash());
@@ -1180,6 +1202,6 @@
     $('username').value = App.local.get(KEY_USER) || '';
     var saved = App.session.get(KEY_TOKEN);
     if (saved) { token = saved; startApp(); }
-    else ($('username').value ? $('password') : $('username')).focus();
+    else { showLogin(); ($('username').value ? $('password') : $('username')).focus(); }
   })();
 })();
