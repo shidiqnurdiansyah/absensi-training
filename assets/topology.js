@@ -3,7 +3,7 @@
  * saling terhubung, paket data berjalan antar-node, kursor ikut menjadi node,
  * dan klik di area kosong mengirim "ping" yang menyebar hop demi hop.
  * Berhenti sendiri saat tab tidak terlihat; diam kalau perangkat meminta
- * animasi dikurangi.
+ * animasi dikurangi. Mode tenang (setCalm) dipakai di balik dashboard peserta.
  */
 (function () {
   var LINK_RGB = '33,196,232';     // aqua fiber
@@ -20,6 +20,7 @@
     var nodes = [], packets = [], ripples = [], scheduled = [];
     var pointer = { x: 0, y: 0, active: false };
     var running = false, wanted = false, raf = 0, last = 0, spawnIn = 0, clock = 0;
+    var calm = false, acc = 0; // mode tenang: ~30 fps dan paket lebih jarang, untuk latar di dalam dashboard
 
     function makeNode(x, y) {
       var r = Math.random();
@@ -119,7 +120,7 @@
       scheduled = scheduled.filter(function (s) { if (clock >= s.at) { nodes[s.node] && (nodes[s.node].flash = 1); return false; } return true; });
 
       spawnIn -= dt;
-      if (spawnIn <= 0) { spawnPacket(); spawnIn = 260 + Math.random() * 320; }
+      if (spawnIn <= 0) { spawnPacket(); spawnIn = (260 + Math.random() * 320) * (calm ? 2.4 : 1); }
 
       packets = packets.filter(function (p) {
         if (p.delay > 0) { p.delay -= dt; return true; }
@@ -206,6 +207,12 @@
       if (!running) return;
       var dt = Math.min(50, now - (last || now));
       last = now;
+      if (calm) {
+        acc += dt;
+        if (acc < 32) { raf = requestAnimationFrame(frame); return; }
+        dt = Math.min(64, acc);
+        acc = 0;
+      }
       step(dt);
       draw();
       raf = requestAnimationFrame(frame);
@@ -247,6 +254,7 @@
     return {
       resume: function () { wanted = true; resize(); start(); },
       pause: function () { wanted = false; stop(); },
+      setCalm: function (v) { calm = !!v; acc = 0; },
       ping: ping,
       isRunning: function () { return running; },
       reducedMotion: reduce,

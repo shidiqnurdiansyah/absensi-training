@@ -12,7 +12,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/style.css">
 </head>
-<body>
+<body class="peserta">
   <canvas class="topology topology-fixed" id="topology" aria-hidden="true"></canvas>
   <header class="strip">
     <div class="strip-inner">
@@ -22,7 +22,10 @@
   </header>
 
   <main class="wrap">
-    <section id="view-loading" class="view loading" aria-live="polite">Memuat data training…</section>
+    <section id="view-loading" class="view loading" aria-live="polite">
+      <div class="handshake" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+      <p>Menghubungkan ke server training…</p>
+    </section>
 
     <section id="view-error" class="view" hidden>
       <h1>Belum bisa dibuka</h1>
@@ -87,11 +90,11 @@
     <!-- Peserta dikenali -->
     <section id="view-me" class="view" hidden>
       <div class="pane" id="pane-absen">
-        <p class="hello" id="greet">Halo,</p>
-        <h1 id="me-name"></h1>
-        <p class="training" id="me-training"></p>
+        <p class="hello" id="greet" data-enter style="--d:0">Halo,</p>
+        <h1 id="me-name" data-enter style="--d:50"></h1>
+        <p class="training" id="me-training" data-enter style="--d:100"></p>
 
-        <div class="status">
+        <div class="status" id="me-card" data-enter style="--d:170">
           <p class="status-line" aria-live="polite"><span class="led" id="me-led"></span><span id="me-status"></span></p>
           <dl class="times">
             <div><dt>Check-in</dt><dd id="me-in"></dd></div>
@@ -109,7 +112,7 @@
           <button class="link" type="button" id="act-again" hidden>Perbarui jam check-out ke sekarang</button>
         </div>
 
-        <section class="days" id="days" aria-labelledby="days-title" hidden>
+        <section class="days" id="days" aria-labelledby="days-title" data-enter style="--d:260" hidden>
           <div class="days-head">
             <h2 id="days-title">Kehadiranmu</h2>
             <p class="muted" id="days-note"></p>
@@ -139,18 +142,22 @@
   </main>
 
   <nav class="tabbar" id="tabbar" aria-label="Menu peserta" hidden>
-    <button class="tab-btn" type="button" data-pane="absen">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.6 2.6L16 9.6"/></svg>
-      <span>Absen</span>
-    </button>
-    <button class="tab-btn" type="button" data-pane="materi">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>
-      <span>Materi</span><span class="badge" id="mat-badge" hidden></span>
-    </button>
-    <button class="tab-btn" type="button" data-pane="profil">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.4-3.7 4.4-5.6 7.5-5.6s6.1 1.9 7.5 5.6"/></svg>
-      <span>Profil</span>
-    </button>
+    <svg class="tab-shape" id="tab-shape" aria-hidden="true" focusable="false"><path id="tab-path" d=""/></svg>
+    <span class="tab-orb" id="tab-orb" aria-hidden="true"><span class="tab-orb-core"></span></span>
+    <div class="tab-row">
+      <button class="tab-btn" type="button" data-pane="absen">
+        <span class="tab-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.6 2.6L16 9.6"/></svg></span>
+        <span class="tab-label">Absen</span>
+      </button>
+      <button class="tab-btn" type="button" data-pane="materi">
+        <span class="tab-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg><span class="badge" id="mat-badge" hidden></span></span>
+        <span class="tab-label">Materi</span>
+      </button>
+      <button class="tab-btn" type="button" data-pane="profil">
+        <span class="tab-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.4-3.7 4.4-5.6 7.5-5.6s6.1 1.9 7.5 5.6"/></svg></span>
+        <span class="tab-label">Profil</span>
+      </button>
+    </div>
   </nav>
 
   <script src="assets/config.js"></script>

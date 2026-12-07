@@ -16,6 +16,10 @@
   App.applyAppName();
 
   var topo = window.Topology ? Topology.mount($('topology'), { target: document.body, maxNodes: 70 }) : null;
+  var motionOk = !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  var PANES = ['absen', 'materi', 'profil'];
+  var pane = 'absen';
+  var arriveTimer = 0;
 
   function show(view) {
     ['loading', 'error', 'register', 'login', 'me'].forEach(function (v) { $('view-' + v).hidden = v !== view; });
@@ -23,18 +27,111 @@
     document.body.classList.toggle('has-tabbar', view === 'me');
     var entry = view !== 'me';
     document.body.classList.toggle('entry', entry);
-    if (topo) { if (entry) topo.resume(); else topo.pause(); }
+    // Latar jaringan tetap hidup di semua layar; di dalam dashboard dibuat tenang (redup, ~30 fps).
+    if (topo) { topo.resume(); topo.setCalm(!entry); }
     $('topology-hint').hidden = !(entry && topo && !topo.reducedMotion) || view === 'loading';
+    if (view === 'me') placeOrb(false);
     window.scrollTo(0, 0);
   }
 
-  function showPane(name) {
-    ['absen', 'materi', 'profil'].forEach(function (p) { $('pane-' + p).hidden = p !== name; });
+  /** Dari kartu daftar/masuk ke dashboard tanpa layar kosong: kartu menyusut, ping menyebar, isi naik berurutan. */
+  function enterMe() {
+    var current = document.querySelector('.wrap > .view:not([hidden])');
+    if (!motionOk || !current || current.id === 'view-me') { show('me'); return Promise.resolve(); }
+    return new Promise(function (resolve) {
+      var r = current.getBoundingClientRect();
+      if (topo) topo.ping(r.left + r.width / 2, r.top + Math.min(r.height / 2, 180));
+      current.classList.add('is-leaving');
+      setTimeout(function () {
+        current.classList.remove('is-leaving');
+        clearTimeout(arriveTimer);
+        document.body.classList.add('arriving');
+        show('me');
+        if (topo) topo.setCalm(false); // biarkan gelombang ping selesai dulu
+        arriveTimer = setTimeout(function () {
+          document.body.classList.remove('arriving');
+          if (topo && !document.body.classList.contains('entry')) topo.setCalm(true);
+        }, 1300 + $('day-strip').children.length * 85);
+        resolve();
+      }, 260);
+    });
+  }
+
+  function showPane(name, instant) {
+    var from = PANES.indexOf(pane), to = PANES.indexOf(name);
+    PANES.forEach(function (p) { $('pane-' + p).hidden = p !== name; });
     document.querySelectorAll('.tab-btn').forEach(function (b) {
       if (b.dataset.pane === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
+    var box = $('pane-' + name);
+    box.classList.remove('is-entering');
+    if (!instant && motionOk && from !== to) {
+      box.style.setProperty('--dx', (to > from ? 22 : -22) + 'px');
+      void box.offsetWidth;
+      box.classList.add('is-entering');
+    }
+    pane = name;
+    placeOrb(!instant);
     window.scrollTo(0, 0);
   }
+
+  /* ---------- Bar bawah melengkung ---------- */
+
+  var orbX = null, orbAnim = 0;
+
+  function orbTarget() {
+    var bar = $('tabbar');
+    var btn = bar.querySelector('.tab-btn[aria-current=page]') || bar.querySelector('.tab-btn');
+    var br = bar.getBoundingClientRect(), r = btn.getBoundingClientRect();
+    return r.left + r.width / 2 - br.left;
+  }
+
+  /** Gambar badan bar dengan lekukan di x, dan letakkan lingkaran tepat di atasnya. */
+  function drawBar(x, squash) {
+    var bar = $('tabbar');
+    var W = bar.clientWidth, H = bar.clientHeight;
+    if (W < 10 || H < 10) return;
+    var R = 20, d = 37, w = Math.min(46, (W - 28) / 3 * 0.45);
+    var cx = Math.max(R + w, Math.min(W - R - w, x));
+    var f = function (n) { return Math.round(n * 10) / 10; };
+    var path = 'M' + R + ' 0L' + f(cx - w) + ' 0' +
+      'C' + f(cx - w * 0.5) + ' 0 ' + f(cx - w * 0.6) + ' ' + d + ' ' + f(cx) + ' ' + d +
+      'C' + f(cx + w * 0.6) + ' ' + d + ' ' + f(cx + w * 0.5) + ' 0 ' + f(cx + w) + ' 0' +
+      'L' + (W - R) + ' 0A' + R + ' ' + R + ' 0 0 1 ' + W + ' ' + R +
+      'L' + W + ' ' + (H - R) + 'A' + R + ' ' + R + ' 0 0 1 ' + (W - R) + ' ' + H +
+      'L' + R + ' ' + H + 'A' + R + ' ' + R + ' 0 0 1 0 ' + (H - R) +
+      'L0 ' + R + 'A' + R + ' ' + R + ' 0 0 1 ' + R + ' 0Z';
+    $('tab-shape').setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    $('tab-path').setAttribute('d', path);
+    $('tab-orb').style.transform = 'translateX(' + f(cx - 26) + 'px) scale(' + (squash || 1).toFixed(3) + ')';
+  }
+
+  function placeOrb(animate) {
+    if ($('tabbar').hidden) return;
+    var to = orbTarget();
+    cancelAnimationFrame(orbAnim);
+    if (!animate || !motionOk || orbX === null) { orbX = to; drawBar(to); return; }
+    var from = orbX, t0 = 0, DUR = 460;
+    function tick(now) {
+      if (!t0) t0 = now;
+      var t = Math.min(1, (now - t0) / DUR);
+      var e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      orbX = from + (to - from) * e;
+      drawBar(orbX, 1 - 0.1 * Math.sin(Math.PI * t));
+      if (t < 1) orbAnim = requestAnimationFrame(tick);
+    }
+    orbAnim = requestAnimationFrame(tick);
+  }
+
+  window.addEventListener('resize', function () {
+    if ($('tabbar').hidden) return;
+    cancelAnimationFrame(orbAnim);
+    orbX = orbTarget();
+    drawBar(orbX);
+  });
+  document.querySelectorAll('.pane').forEach(function (p) {
+    p.addEventListener('animationend', function (e) { if (e.animationName === 'pane-in') p.classList.remove('is-entering'); });
+  });
 
   function urlCode() {
     var k = new URLSearchParams(window.location.search).get('k') || '';
@@ -90,8 +187,8 @@
     setMsg($('reg-info'), cfg.trainings.length ? '' : 'Trainer belum membuka training apa pun. Coba lagi setelah trainer membukanya.');
   }
 
-  async function loadMe(pid) {
-    show('loading');
+  async function loadMe(pid, keepView) {
+    if (!keepView) show('loading');
     try {
       var st = await api('status', { pid: pid });
       if (!st.participant) {
@@ -104,8 +201,8 @@
       me.history = me.history || [];
       renderMe(false);
       renderProfile();
-      showPane('absen');
-      show('me');
+      showPane('absen', true);
+      await enterMe();
       loadMaterials();
     } catch (e) {
       setMsg($('fatal'), e.message);
@@ -129,20 +226,25 @@
     $('me-training').textContent = p.trainingName + (idx > -1 && days.length > 1 ? ', hari ke-' + (idx + 1) + ' dari ' + days.length : '');
 
     var led = $('me-led');
+    var card = $('me-card');
     led.className = 'led';
+    card.classList.remove('is-on', 'is-out', 'is-closed');
     var status, action = null, hint = '';
     if (!p.trainingActive) {
+      card.classList.add('is-closed');
       status = 'Training ini sudah ditutup';
     } else if (!me.checkIn) {
       status = 'Belum check-in hari ini';
       action = 'Check-in sekarang';
     } else if (!me.checkOut) {
       led.classList.add('on');
+      card.classList.add('is-on');
       status = 'Kamu tercatat hadir';
       action = 'Check-out';
       hint = 'Tekan saat sesi hari ini selesai.';
     } else {
       led.classList.add('out');
+      card.classList.add('is-out');
       status = 'Sudah check-out. Sampai jumpa di sesi berikutnya.';
     }
     if (flash) { void led.offsetWidth; led.classList.add('flash'); }
@@ -196,14 +298,14 @@
     if (!days.length) { $('days').hidden = true; return; }
     $('days').hidden = false;
     var elapsed = 0, present = 0;
-    days.forEach(function (d) {
+    days.forEach(function (d, i) {
       var h = hist[d];
       var st = h && h.checkIn ? (h.checkOut ? 'out' : 'in') : d < me.today ? 'miss' : d === me.today ? 'today' : 'future';
       if (d <= me.today) { elapsed++; if (h && h.checkIn) present++; }
       var dt = new Date(toUtc(d));
       var label = HARI[dt.getUTCDay()] + ' ' + dt.getUTCDate();
       var desc = { in: 'hadir', out: 'hadir', miss: 'tidak tercatat hadir', today: 'hari ini, belum check-in', future: 'belum dimulai' }[st];
-      strip.appendChild(el('li', { className: 'day is-' + st + (d === me.today ? ' is-now' : ''), title: label + ' ' + BLN[dt.getUTCMonth()] + ': ' + desc }, [
+      strip.appendChild(el('li', { className: 'day is-' + st + (d === me.today ? ' is-now' : ''), title: label + ' ' + BLN[dt.getUTCMonth()] + ': ' + desc, style: '--i:' + i }, [
         el('span', { className: 'day-port', 'aria-hidden': 'true' }, [el('span', { className: 'led' + (st === 'in' ? ' on' : st === 'out' ? ' out' : '') })]),
         el('span', { className: 'day-label', text: label }),
         el('span', { className: 'sr-only', text: ': ' + desc })
@@ -387,7 +489,7 @@
       store.set(KEY_PID, res.participant.id);
       setMsg($('reg-info'), '');
       busy = false;
-      await loadMe(res.participant.id);
+      await loadMe(res.participant.id, true);
       setMsg($('me-ok'), res.existed ? 'Email ini sudah terdaftar di training tersebut, jadi kamu langsung masuk.' : 'Pendaftaran berhasil. Sekarang kamu bisa check-in.');
       $('form-register').reset();
     } catch (e) {
@@ -412,7 +514,7 @@
       var p = await api('find', { identifier: q });
       store.set(KEY_PID, p.id);
       busy = false;
-      await loadMe(p.id);
+      await loadMe(p.id, true);
       $('form-login').reset();
     } catch (e) {
       setMsg($('login-error'), e.message);
