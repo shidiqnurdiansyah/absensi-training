@@ -40,6 +40,7 @@ apps-script/Code.gs   backend, ditempel ke Google Apps Script
 3. Kembali ke Google Sheet dan muat ulang halamannya. Pilih menu **Absensi Training → Setup awal**.
    - Google akan minta izin ke Sheet dan Drive. Karena script ini buatanmu sendiri dan belum diverifikasi Google, pilih akunmu → **Advanced** → **Go to (nama project)**.
    - Buat **akun admin**: username, lalu password minimal 8 karakter.
+   - Setup juga merapikan Google Drive: Sheet ini dan folder **File Training** ditaruh dalam satu folder **Absensi Training**. Kalau nanti berantakan lagi, pakai menu **Absensi Training → Rapikan folder Drive**.
 4. Di Apps Script klik **Deploy → New deployment → ⚙ → Web app**:
    - Execute as: **Me**
    - Who has access: **Anyone**
@@ -65,7 +66,7 @@ apps-script/Code.gs   backend, ditempel ke Google Apps Script
 
 ## Materi & file
 
-- File yang diunggah lewat dashboard disimpan di Google Drive, di folder **Absensi Training - File Training**. Setiap training punya subfolder sendiri.
+- File yang diunggah lewat dashboard disimpan di Google Drive, di folder **Absensi Training → File Training**. Setiap training punya subfolder sendiri.
 - Batas unggah lewat dashboard **20 MB per file**. Untuk file yang lebih besar (video, image lab, dan sejenisnya), taruh langsung di subfolder training di Google Drive, lalu tekan **Ambil dari folder Drive**. File yang diambil dengan cara ini awalnya hanya terlihat oleh trainer.
 - Peserta hanya melihat materi dari training mereka sendiri, plus materi **Umum**.
 - File yang dicentang **Bisa diunduh peserta** dibagikan di Drive sebagai "siapa pun yang punya link bisa melihat". Link-nya hanya muncul untuk peserta terdaftar, tapi bisa diteruskan ke orang lain. Jangan centang file yang rahasia.

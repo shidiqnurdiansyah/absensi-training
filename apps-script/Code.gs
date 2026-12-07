@@ -9,7 +9,8 @@
  *   1. Buat Google Sheet baru → Extensions → Apps Script.
  *   2. Tempel file ini ke Code.gs, simpan.
  *   3. Muat ulang Google Sheet → menu "Absensi Training" → "Setup awal",
- *      lalu buat akun admin (username + password).
+ *      lalu buat akun admin (username + password). Setup juga menaruh Sheet
+ *      ini dan folder "File Training" dalam satu folder "Absensi Training".
  *   4. Deploy → New deployment → Web app
  *      Execute as: Me, Who has access: Anyone.
  *   5. Salin URL web app (berakhiran /exec) ke assets/config.js di repo GitHub.
@@ -48,7 +49,9 @@ const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', '
 const BY_PARTICIPANT = 'Peserta (QR)';
 const BY_TRAINER = 'Trainer';
 const SESSION_EXPIRED = 'Sesi admin berakhir. Masuk lagi dengan username dan password.';
-const DRIVE_ROOT_NAME = 'Absensi Training - File Training';
+const DRIVE_ROOT_NAME = 'Absensi Training - File Training'; // nama lama, diganti saat dirapikan
+const HOME_FOLDER_NAME = 'Absensi Training';
+const FILES_FOLDER_NAME = 'File Training';
 const UMUM_FOLDER_NAME = 'Umum (semua training)';
 
 
@@ -125,6 +128,7 @@ function onOpen() {
     .createMenu('Absensi Training')
     .addItem('Setup awal', 'setupAwal')
     .addItem('Atur akun admin', 'aturAkunAdmin')
+    .addItem('Rapikan folder Drive', 'rapikanFolderDrive')
     .addToUi();
 }
 
@@ -136,7 +140,7 @@ function setupAwal() {
   const props = props_();
   if (!props.getProperty('CODE_SECRET')) props.setProperty('CODE_SECRET', Utilities.getUuid());
   if (!props.getProperty('REQUIRE_CODE')) props.setProperty('REQUIRE_CODE', '1');
-  const folder = rootFolder_();
+  const home = organizeDrive_();
 
   if (!accounts_().length) {
     if (!promptAccount_(ui, true)) {
@@ -146,11 +150,54 @@ function setupAwal() {
   }
   ui.alert(
     'Setup selesai',
-    'Sheet Peserta, Absensi, Training, dan Materi sudah siap, begitu juga akun admin. File materi akan disimpan di folder Google Drive "' + folder.getName() + '".\n\n' +
+    'Sheet Peserta, Absensi, Training, dan Materi sudah siap, begitu juga akun admin. Sheet ini dan folder "' + FILES_FOLDER_NAME + '" (materi, foto, report) sekarang ada di folder Google Drive "' + home.getName() + '".\n\n' +
     'Langkah berikutnya: di Apps Script pilih Deploy → New deployment → Web app ' +
     '(Execute as: Me, Who has access: Anyone), lalu salin URL-nya ke assets/config.js di repo GitHub.',
     ui.ButtonSet.OK
   );
+}
+
+function rapikanFolderDrive() {
+  const ui = SpreadsheetApp.getUi();
+  const home = organizeDrive_();
+  ui.alert('Folder sudah rapi', 'Sheet ini dan folder "' + FILES_FOLDER_NAME + '" ada di folder Google Drive "' + home.getName() + '".', ui.ButtonSet.OK);
+}
+
+/**
+ * Menaruh Sheet ini dan folder file training dalam satu folder induk.
+ * Kalau Sheet sudah berada di folder buatanmu sendiri, folder itu yang dipakai.
+ */
+function organizeDrive_() {
+  const props = props_();
+  const sheetFile = DriveApp.getFileById(SpreadsheetApp.getActiveSpreadsheet().getId());
+  let home = homeFolder_();
+  if (!home) {
+    const parents = sheetFile.getParents();
+    const current = parents.hasNext() ? parents.next() : null;
+    const myDrive = DriveApp.getRootFolder();
+    home = current && current.getId() !== myDrive.getId() ? current : DriveApp.createFolder(HOME_FOLDER_NAME);
+    props.setProperty('HOME_FOLDER_ID', home.getId());
+  }
+  if (!isInFolder_(sheetFile, home)) sheetFile.moveTo(home);
+  const files = rootFolder_();
+  if (!isInFolder_(files, home)) files.moveTo(home);
+  if (files.getName() === DRIVE_ROOT_NAME) files.setName(FILES_FOLDER_NAME);
+  return home;
+}
+
+function homeFolder_() {
+  const id = props_().getProperty('HOME_FOLDER_ID');
+  if (!id) return null;
+  try {
+    const f = DriveApp.getFolderById(id);
+    return f.isTrashed() ? null : f;
+  } catch (err) { return null; }
+}
+
+function isInFolder_(item, folder) {
+  const it = item.getParents();
+  while (it.hasNext()) if (it.next().getId() === folder.getId()) return true;
+  return false;
 }
 
 function aturAkunAdmin() {
@@ -775,7 +822,8 @@ function rootFolder_() {
       if (!f.isTrashed()) return f;
     } catch (err) { /* folder dihapus: buat lagi */ }
   }
-  const folder = DriveApp.createFolder(DRIVE_ROOT_NAME);
+  const home = homeFolder_();
+  const folder = home ? home.createFolder(FILES_FOLDER_NAME) : DriveApp.createFolder(FILES_FOLDER_NAME);
   props.setProperty('DRIVE_FOLDER_ID', folder.getId());
   return folder;
 }
