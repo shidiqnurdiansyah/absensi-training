@@ -13,6 +13,7 @@
     kontak: 'Buku kontak',
     training: 'Training',
     kuis: 'Kuis pre-test & post-test',
+    evaluasi: 'Evaluasi & sertifikat',
     report: 'Report training',
     akun: 'Akun'
   };
@@ -113,6 +114,7 @@
     closeDrawer();
     closeProjector();
     if (window.KuisAdmin) KuisAdmin.reset();
+    if (window.EvalAdmin) EvalAdmin.reset();
     showLogin();
     App.setMsg($('login-error'), message || '');
     me = null;
@@ -176,6 +178,7 @@
     if (!initial && motionOk && prev !== name) { void box.offsetWidth; box.classList.add('is-entering'); }
     moveGlow(!initial);
     if (window.KuisAdmin) { if (name === 'kuis') KuisAdmin.show(); else if (prev === 'kuis') KuisAdmin.hide(); }
+    if (window.EvalAdmin) { if (name === 'evaluasi') EvalAdmin.show(); else if (prev === 'evaluasi') EvalAdmin.hide(); }
     $('view-title').textContent = VIEWS[name];
     $('date-control').hidden = !(name === 'kelas' || name === 'hadir');
     closeRail();
@@ -333,6 +336,7 @@
     if (state.view === 'akun') renderAkun();
     if (state.view === 'report' && (!report || report.training.id !== state.training)) loadReport();
     if (window.KuisAdmin) KuisAdmin.onData();
+    if (window.EvalAdmin) EvalAdmin.onData();
   }
 
   function renderRail(people, counts) {
@@ -1048,6 +1052,7 @@
     box.appendChild(sec);
 
     if (r.quiz) box.appendChild(quizSection(r.quiz));
+    if (r.evaluation) box.appendChild(evalSection(r.evaluation));
 
     var ph = el('section', { className: 'r-section' }, [el('h3', { text: 'Foto kegiatan' })]);
     if (!r.photos.length) {
@@ -1107,6 +1112,44 @@
       el('thead', null, [el('tr', null, ['No', 'Nama', 'Kantor asal', 'Pre', 'Post', 'Selisih', 'Perubahan 0–100'].map(function (h) { return el('th', { text: h }); }))]),
       body
     ])]));
+    return sec;
+  }
+
+  /** Evaluasi di report: angka per bagian, rata-rata per pertanyaan dengan sebaran, lalu komentar. */
+  function evalSection(ev) {
+    var f2 = function (n) { return n === null || n === undefined ? '–' : n.toFixed(2).replace('.', ','); };
+    var sec = el('section', { className: 'r-section r-eval' }, [el('h3', { text: 'Evaluasi pelatihan' })]);
+    var certs = report && report.certificates && report.certificates.issued;
+    sec.appendChild(el('p', { className: 'muted', text: 'Diisi oleh ' + ev.respondents + ' dari ' + ev.participants + ' peserta. Skala 1 (sangat tidak setuju) sampai 5 (sangat setuju).' + (certs ? ' Sertifikat sudah terbit untuk ' + certs + ' peserta.' : '') }));
+    var facts = [fact('Rata-rata keseluruhan', f2(ev.overall))];
+    ev.sections.forEach(function (s) { facts.push(fact(s.section, f2(s.avg))); });
+    sec.appendChild(el('dl', { className: 'r-facts' }, facts));
+    var body = el('tbody');
+    ev.questions.forEach(function (q) {
+      if (q.avg === null) return;
+      body.appendChild(el('tr', null, [
+        el('td', { className: 'r-office', text: q.section }),
+        el('td', { className: 'r-name', text: q.text }),
+        el('td', { text: f2(q.avg) }),
+        el('td', { className: 'r-track-cell' }, [App.likertBar(q.dist, ev.scale, true)])
+      ]));
+    });
+    sec.appendChild(el('div', { className: 'r-table-wrap' }, [el('table', { className: 'r-table r-eval-table' }, [
+      el('thead', null, [el('tr', null, ['Bagian', 'Pertanyaan', 'Rata-rata', 'Sebaran 1–5'].map(function (h) { return el('th', { text: h }); }))]),
+      body
+    ])]));
+    ev.questions.forEach(function (q) {
+      if (q.choices.length) {
+        sec.appendChild(el('h4', { text: q.text }));
+        sec.appendChild(el('ul', { className: 'r-comments' }, q.choices.map(function (c) { return el('li', { text: c.option + ': ' + c.count + ' orang' }); })));
+      }
+      if (q.texts.length) {
+        sec.appendChild(el('h4', { text: q.text }));
+        sec.appendChild(el('ul', { className: 'r-comments' }, q.texts.map(function (x) {
+          return el('li', null, [el('q', { text: x.text }), el('span', { className: 'muted', text: ' ' + x.name })]);
+        })));
+      }
+    });
     return sec;
   }
 

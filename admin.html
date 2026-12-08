@@ -52,6 +52,7 @@
         <a class="rail-link" href="#kontak" data-view="kontak"><span class="led"></span><span class="rail-label">Buku kontak</span><span class="rail-count" id="n-kontak"></span></a>
         <a class="rail-link" href="#training" data-view="training"><span class="led"></span><span class="rail-label">Training</span><span class="rail-count" id="n-training"></span></a>
         <a class="rail-link" href="#kuis" data-view="kuis"><span class="led" id="rl-kuis"></span><span class="rail-label">Kuis</span><span class="rail-count" id="n-kuis"></span></a>
+        <a class="rail-link" href="#evaluasi" data-view="evaluasi"><span class="led" id="rl-eval"></span><span class="rail-label">Evaluasi &amp; sertifikat</span><span class="rail-count" id="n-eval"></span></a>
         <a class="rail-link" href="#report" data-view="report"><span class="led"></span><span class="rail-label">Report</span><span class="rail-count" id="n-report"></span></a>
         <a class="rail-link" href="#akun" data-view="akun"><span class="led"></span><span class="rail-label">Akun</span><span class="rail-count" id="n-akun"></span></a>
       </nav>
@@ -268,6 +269,60 @@
           </section>
         </section>
 
+        <!-- Evaluasi & sertifikat -->
+        <section class="view panel" id="view-evaluasi" hidden>
+          <div class="quiz-top">
+            <section class="card ev-status" id="ev-status" aria-live="polite"></section>
+            <section class="card cert-card" id="cert-card" aria-live="polite"></section>
+          </div>
+          <section class="card cert-list" id="cert-list" aria-labelledby="cert-list-title" hidden>
+            <div class="qz-head">
+              <div>
+                <h3 id="cert-list-title">Daftar sertifikat</h3>
+                <p class="muted" id="cert-list-note"></p>
+              </div>
+              <div class="qz-actions">
+                <button class="btn btn-ghost btn-small" type="button" id="cert-pick-new">Pilih yang belum terbit</button>
+                <button class="btn btn-ghost btn-small" type="button" id="cert-reload">Muat ulang</button>
+              </div>
+            </div>
+            <div class="cert-bar">
+              <label class="check"><input type="checkbox" id="cert-all"><span>Pilih semua</span></label>
+              <button class="btn btn-primary btn-small" type="button" id="cert-issue" disabled>Terbitkan sertifikat</button>
+            </div>
+            <div class="cert-prog" id="cert-prog" role="status" hidden>
+              <div class="cert-prog-track"><span id="cert-prog-fill"></span></div>
+              <p id="cert-prog-text"></p>
+            </div>
+            <p class="notice notice-error" id="cert-error" role="alert" hidden></p>
+            <ul class="cert-rows" id="cert-rows"></ul>
+          </section>
+          <section class="card ev-results" aria-labelledby="ev-res-title">
+            <div class="qz-head">
+              <div>
+                <h3 id="ev-res-title">Hasil evaluasi</h3>
+                <p class="muted" id="ev-res-note"></p>
+              </div>
+              <div class="qz-actions"><button class="btn btn-ghost btn-small" type="button" id="ev-reload">Muat ulang</button></div>
+            </div>
+            <div class="ev-sections" id="ev-sections"></div>
+            <div class="ev-legend" id="ev-legend" hidden></div>
+            <ol class="ev-rows" id="ev-rows"></ol>
+            <div class="ev-texts" id="ev-texts"></div>
+          </section>
+          <details class="card ev-qcard" id="ev-qcard">
+            <summary>
+              <span class="ev-qcard-title">Pertanyaan evaluasi</span>
+              <span class="muted" id="evq-note"></span>
+            </summary>
+            <div class="qz-actions">
+              <button class="btn btn-primary btn-small" type="button" id="evq-new">Tambah pertanyaan</button>
+              <a class="btn btn-ghost btn-small" id="evq-sheet" target="_blank" rel="noopener">Edit di Google Sheet</a>
+            </div>
+            <ol class="q-list" id="evq-list"></ol>
+          </details>
+        </section>
+
         <!-- Report -->
         <section class="view panel" id="view-report" hidden>
           <div class="report-tools no-print">
@@ -420,6 +475,75 @@
     </form>
   </aside>
 
+  <!-- Editor pertanyaan evaluasi -->
+  <aside class="drawer drawer-wide" id="ev-editor" role="dialog" aria-modal="true" aria-labelledby="eve-title" hidden>
+    <div class="drawer-head">
+      <h2 id="eve-title">Pertanyaan baru</h2>
+      <button class="btn btn-ghost btn-small" type="button" id="eve-close">Tutup</button>
+    </div>
+    <form class="qe-form" id="eve-form" novalidate>
+      <div class="qe-row">
+        <div class="field"><label for="eve-section">Bagian</label><input id="eve-section" type="text" list="eve-sections" maxlength="40" placeholder="misal: Trainer" autocomplete="off"><datalist id="eve-sections"></datalist></div>
+        <div class="field qe-no"><label for="eve-no">No</label><input id="eve-no" type="number" min="1" max="999" inputmode="numeric"></div>
+      </div>
+      <div class="field"><label for="eve-text">Pertanyaan</label><textarea id="eve-text" rows="3" maxlength="300"></textarea>
+        <p class="hint">Untuk skala, tulis sebagai pernyataan, misalnya "Trainer menjelaskan dengan jelas." Peserta memilih 1 (sangat tidak setuju) sampai 5 (sangat setuju).</p></div>
+      <fieldset class="seg" id="eve-type">
+        <legend>Jenis jawaban</legend>
+        <label><input type="radio" name="eve-type" value="Skala 1-5" checked><span>Skala 1–5</span></label>
+        <label><input type="radio" name="eve-type" value="Pilihan"><span>Pilihan</span></label>
+        <label><input type="radio" name="eve-type" value="Teks"><span>Isian teks</span></label>
+      </fieldset>
+      <div class="field" id="eve-options-field" hidden><label for="eve-options">Pilihan jawaban</label><textarea id="eve-options" rows="4" placeholder="Satu pilihan per baris"></textarea></div>
+      <label class="check"><input type="checkbox" id="eve-required" checked><span>Wajib diisi</span></label>
+      <label class="check"><input type="checkbox" id="eve-active" checked><span>Tampilkan ke peserta</span></label>
+      <p class="notice notice-error" id="eve-error" role="alert" hidden></p>
+      <div class="qe-foot">
+        <button class="btn btn-primary" type="submit" id="eve-save">Simpan pertanyaan</button>
+        <button class="btn btn-ghost btn-danger-text" type="button" id="eve-delete" hidden>Hapus pertanyaan</button>
+      </div>
+    </form>
+  </aside>
+
+  <!-- Template sertifikat -->
+  <aside class="drawer drawer-wide" id="cert-editor" role="dialog" aria-modal="true" aria-labelledby="cte-title" hidden>
+    <div class="drawer-head">
+      <h2 id="cte-title">Template sertifikat</h2>
+      <button class="btn btn-ghost btn-small" type="button" id="cte-close">Tutup</button>
+    </div>
+    <form class="qe-form" id="cte-form" novalidate>
+      <div class="field">
+        <label for="cte-link">Link template Google Slides</label>
+        <div class="cte-link-row">
+          <input id="cte-link" type="url" inputmode="url" placeholder="https://docs.google.com/presentation/d/…" autocomplete="off" spellcheck="false">
+          <button class="btn btn-ghost" type="button" id="cte-check">Periksa</button>
+        </div>
+        <p class="hint">Cukup bisa dibuka akun Google pemilik Sheet ini, tidak perlu dibagikan ke siapa pun. Template Google Docs juga bisa.</p>
+      </div>
+      <div class="cte-result" id="cte-result" aria-live="polite" hidden></div>
+      <details class="qi-help">
+        <summary>Template masih berupa file PowerPoint?</summary>
+        <p>Unggah file .pptx ke Google Drive, buka dengan Google Slides, lalu pilih <b>File → Simpan sebagai Google Slide</b>. Tempel link file hasilnya di atas.</p>
+      </details>
+      <div class="field">
+        <label for="cte-format">Format nomor sertifikat</label>
+        <input id="cte-format" type="text" maxlength="80" spellcheck="false" autocomplete="off">
+        <p class="hint" id="cte-example"></p>
+        <div class="cte-tokens" id="cte-tokens" role="group" aria-label="Sisipkan bagian nomor"></div>
+      </div>
+      <section class="cte-tags" aria-labelledby="cte-tags-title">
+        <h3 id="cte-tags-title">Tag untuk template</h3>
+        <p class="hint">Ketik tag persis seperti ini di kotak teks template: huruf besar, dua kurung kurawal. Saat diterbitkan, tag diganti data peserta dengan huruf, ukuran, dan warna yang sama.</p>
+        <ul class="cte-taglist" id="cte-taglist"></ul>
+      </section>
+      <p class="notice notice-error" id="cte-error" role="alert" hidden></p>
+      <div class="qe-foot">
+        <button class="btn btn-primary" type="submit" id="cte-save">Simpan pengaturan</button>
+        <button class="btn btn-ghost" type="button" id="cte-preview">Lihat contoh PDF</button>
+      </div>
+    </form>
+  </aside>
+
   <!-- Tempel banyak soal -->
   <aside class="drawer drawer-wide" id="q-import" role="dialog" aria-modal="true" aria-labelledby="qi-title" hidden>
     <div class="drawer-head">
@@ -503,5 +627,7 @@
   <script src="assets/topology.js"></script>
   <script src="assets/admin.js"></script>
   <script src="assets/kuis-admin.js"></script>
+  <script src="assets/evaluasi-admin.js"></script>
+  <script src="assets/sertifikat-admin.js"></script>
 </body>
 </html>

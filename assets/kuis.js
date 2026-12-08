@@ -82,6 +82,7 @@
     }
     renderScores();
     renderPill();
+    if (window.EvalPeserta) EvalPeserta.update(me, st && st.evaluation, st && st.certificate);
   }
 
   function renderScores() {
@@ -463,6 +464,7 @@
       clearTimeout(pollTimer);
       me = null;
       if (Q) closeQuiz(true);
+      if (window.EvalPeserta) EvalPeserta.reset();
       st = null;
       $('pq-card').hidden = true;
       $('pq-scores').hidden = true;

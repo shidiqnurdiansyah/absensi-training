@@ -82,6 +82,27 @@
     return frag;
   }
 
+  /**
+   * Batang sebaran skala 1–5: merah (tidak setuju) ke biru (setuju), tengah abu-abu, celah 2px.
+   * Persentase ditulis di segmen yang cukup lebar; detail ada di tooltip dan label pembaca layar.
+   */
+  function likertBar(dist, labels, compact) {
+    var total = dist.reduce(function (a, b) { return a + b; }, 0);
+    var bar = el('span', {
+      className: 'lk' + (compact ? ' lk-compact' : ''), role: 'img',
+      'aria-label': total ? labels.map(function (l, i) { return l + ' ' + dist[i]; }).join(', ') : 'Belum ada jawaban'
+    });
+    if (!total) { bar.classList.add('is-empty'); return bar; }
+    dist.forEach(function (n, i) {
+      if (!n) return;
+      var pct = n * 100 / total;
+      var seg = el('span', { className: 'lk-s lk-' + (i + 1), style: 'flex-grow:' + n, title: labels[i] + ': ' + n + ' orang (' + Math.round(pct) + '%)' });
+      if (!compact && pct >= 14) seg.textContent = Math.round(pct) + '%';
+      bar.appendChild(seg);
+    });
+    return bar;
+  }
+
   function storage(kind) {
     return {
       get: function (k) { try { return window[kind].getItem(k); } catch (e) { return null; } },
@@ -114,6 +135,22 @@
     return 'FILE';
   }
 
+  /**
+   * File dari API (base64) → unduhan. Kalau win diisi (tab yang dibuka sinkron saat klik),
+   * PDF ditampilkan di tab itu; kalau tidak, browser menyimpannya sebagai file.
+   */
+  function saveFile(b64, mime, fileName, win) {
+    var bin = atob(b64), bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    var url = URL.createObjectURL(new Blob([bytes], { type: mime || 'application/octet-stream' }));
+    if (win && !win.closed) { win.location.href = url; }
+    else {
+      var a = el('a', { href: url, download: fileName || 'file' });
+      document.body.appendChild(a); a.click(); a.remove();
+    }
+    setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+  }
+
   function safeUrl(u) { return /^https?:\/\//i.test(String(u || '')) ? u : null; }
 
   function applyAppName() {
@@ -124,6 +161,6 @@
 
   window.App = {
     api: api, serverStatus: serverStatus, $: $, el: el, setMsg: setMsg, fileSize: fileSize, fileTag: fileTag, safeUrl: safeUrl,
-    local: storage('localStorage'), session: storage('sessionStorage'), applyAppName: applyAppName, richText: richText
+    local: storage('localStorage'), session: storage('sessionStorage'), applyAppName: applyAppName, richText: richText, likertBar: likertBar, saveFile: saveFile
   };
 })();

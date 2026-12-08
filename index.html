@@ -95,6 +95,7 @@
         <p class="training" id="me-training" data-enter style="--d:100"></p>
 
         <section class="pq-card" id="pq-card" aria-live="polite" hidden></section>
+        <section class="ev-card" id="ev-card" aria-live="polite" hidden></section>
 
         <div class="status" id="me-card" data-enter style="--d:170">
           <p class="status-line" aria-live="polite"><span class="led" id="me-led"></span><span id="me-status"></span></p>
@@ -209,6 +210,33 @@
     </div>
   </section>
 
+  <!-- Evaluasi pelatihan: layar penuh -->
+  <section class="pq ev" id="ev" role="dialog" aria-modal="true" aria-labelledby="ev-title" hidden>
+    <header class="pq-bar">
+      <button class="pq-x" id="ev-close" type="button" aria-label="Tutup evaluasi">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+      <p class="pq-kind" id="ev-title">Evaluasi pelatihan</p>
+      <span aria-hidden="true"></span>
+    </header>
+    <div class="ev-progress" aria-hidden="true"><span id="ev-progress-fill"></span></div>
+    <div class="ev-scroll" id="ev-scroll">
+      <div class="pq-screen ev-form" id="ev-form">
+        <p class="ev-intro"><span id="ev-training"></span>. Pilih angka yang paling sesuai: 1 berarti sangat tidak setuju, 5 berarti sangat setuju.</p>
+        <div id="ev-questions"></div>
+        <p class="ev-progress-text" id="ev-progress-text" aria-live="polite"></p>
+        <p class="notice notice-error" id="ev-error" role="alert" hidden></p>
+        <button class="btn btn-primary btn-block" type="button" id="ev-submit">Kirim evaluasi</button>
+      </div>
+      <div class="pq-screen pq-done ev-thanks" id="ev-thanks" hidden>
+        <div class="ev-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 12.5l4 4 8-9"/></svg></div>
+        <h2>Terima kasih!</h2>
+        <p class="pq-done-note" id="ev-thanks-note">Evaluasimu sudah terkirim. Sertifikat muncul di tab Absen setelah trainer menerbitkannya.</p>
+        <button class="btn btn-primary btn-block" type="button" id="ev-back">Kembali ke dashboard</button>
+      </div>
+    </div>
+  </section>
+
   <nav class="tabbar" id="tabbar" aria-label="Menu peserta" hidden>
     <svg class="tab-shape" id="tab-shape" aria-hidden="true" focusable="false"><path id="tab-path" d=""/></svg>
     <span class="tab-orb" id="tab-orb" aria-hidden="true"><span class="tab-orb-core"></span></span>
@@ -231,6 +259,7 @@
   <script src="assets/config.js"></script>
   <script src="assets/api.js"></script>
   <script src="assets/topology.js"></script>
+  <script src="assets/evaluasi.js"></script>
   <script src="assets/kuis.js"></script>
   <script src="assets/peserta.js"></script>
 </body>

@@ -28,6 +28,9 @@ assets/peserta.js     logika halaman peserta
 assets/admin.js       logika dashboard
 assets/kuis-admin.js  menu Kuis di dashboard: bank soal, sesi, layar proyektor
 assets/kuis.js        kuis di HP peserta
+assets/evaluasi.js    evaluasi pelatihan dan unduh sertifikat di HP peserta
+assets/evaluasi-admin.js    menu Evaluasi di dashboard: buka/tutup, hasil, kuesioner
+assets/sertifikat-admin.js  sertifikat di dashboard: template, terbitkan, tarik
 assets/topology.js    latar topologi jaringan
 assets/style.css      tampilan
 assets/qrcode.js      pembuat QR (MIT, Kazuhiko Arase)
@@ -117,6 +120,48 @@ Menu **Kuis** menjalankan kuis live ala Quizizz. Peserta menjawab dari HP dengan
 5. Nilai (0–100) masuk ke sheet **Hasil Kuis**, dan Report training menampilkan perbandingan pre-test dan post-test per peserta.
 
 Kunci jawaban tidak pernah dikirim ke HP peserta sebelum mereka menjawab, dan penilaian dilakukan di server. Opsi **Tampilkan jawaban benar** mengatur apakah peserta melihat kunci dan pembahasan setelah menjawab.
+
+## Evaluasi pelatihan
+
+Menu **Evaluasi & sertifikat** di dashboard:
+
+1. **Buka evaluasi** di hari terakhir, setelah post-test. Kartu evaluasi langsung muncul di tab Absen di HP peserta.
+2. Peserta mengisi kuesioner (sekitar 3 menit). Jawaban tercatat dengan nama peserta di sheet **Evaluasi** (per jawaban) dan **Evaluasi Peserta** (satu baris per peserta).
+3. Dashboard menampilkan rata-rata per bagian (Materi, Trainer, Fasilitas, Umum), sebaran jawaban 1–5 per pertanyaan, dan semua masukan tertulis. Ringkasannya ikut masuk ke Report training.
+
+Kuesioner standar (13 pertanyaan) dibuat otomatis di sheet **Evaluasi Pertanyaan**. Ubah, tambah, atau sembunyikan pertanyaan dari dashboard (**Pertanyaan evaluasi**) atau langsung di sheet itu. Jenis jawaban: skala 1–5, pilihan, atau isian teks.
+
+## Sertifikat otomatis
+
+Sertifikat dibuat dari template Google Slides milik training center, lalu disimpan sebagai PDF di folder training (`File Training/<training>/Sertifikat`). Peserta bisa mengunduh sertifikatnya kalau dua syarat terpenuhi: **sertifikat sudah diterbitkan trainer** dan **peserta sudah mengisi evaluasi**.
+
+**Menyiapkan template (sekali saja, oleh Admin)**
+
+1. Buka template sertifikat di Google Slides. Kalau masih file PowerPoint, unggah ke Google Drive, buka dengan Google Slides, lalu **File → Simpan sebagai Google Slide**.
+2. Di tempat yang mau diisi data peserta, ketik tag berikut persis (huruf besar, dua kurung kurawal). Tag boleh diberi huruf, ukuran, dan warna apa pun; hasilnya mengikuti gaya itu.
+
+   | Tag | Isi |
+   | --- | --- |
+   | `{{NAMA}}` | nama lengkap peserta (wajib ada) |
+   | `{{INSTANSI}}` | kantor asal peserta |
+   | `{{TRAINING}}` | nama training |
+   | `{{TANGGAL}}` | tanggal pelaksanaan, misal 7–11 Desember 2026 |
+   | `{{DURASI}}` | lama training dalam hari kerja, misal 5 hari |
+   | `{{NOMOR}}` | nomor sertifikat |
+   | `{{TANGGAL_TERBIT}}` | tanggal sertifikat diterbitkan |
+   | `{{NILAI_PRE}}`, `{{NILAI_POST}}` | nilai pre-test dan post-test (tanda `-` kalau belum ada) |
+
+3. Di dashboard, buka **Evaluasi & sertifikat → Atur template**, tempel link Google Slides, tekan **Periksa** untuk melihat tag yang terbaca, atur format nomor, lalu **Simpan pengaturan**. **Lihat contoh PDF** membuat contoh dengan data peserta pertama tanpa memakai nomor.
+
+Format nomor bawaan `{URUT}/SERT/{BULAN}/{TAHUN}`, misalnya `001/SERT/XII/2026`. Pilihan lain: `{BULAN_ANGKA}` (12) dan `{KODE}` (ID training). Nomor urut dimulai dari 001 setiap tahun.
+
+**Menerbitkan**
+
+- Centang peserta di **Daftar sertifikat** (ada kolom kehadiran dan status evaluasi sebagai bahan pertimbangan), lalu **Terbitkan**. Satu sertifikat butuh beberapa detik; dashboard memprosesnya bertahap dan menampilkan progres, jadi biarkan halaman terbuka sampai selesai.
+- Menerbitkan ulang memakai nomor yang sama dengan data peserta terbaru, misalnya setelah nama diperbaiki. **Tarik** membuang file PDF; nomornya tetap tercatat di sheet **Sertifikat**.
+- File PDF tetap privat di Google Drive. Peserta mengunduhnya lewat halaman peserta, bukan lewat link Drive.
+
+> Sertifikat memakai izin Google Slides. Setelah memperbarui `Code.gs` ke versi yang punya fitur ini, jalankan sekali menu **Absensi Training → Setup awal** di Google Sheet dan setujui izin yang diminta, **sebelum** deploy versi baru. Tanpa itu, web app tidak bisa berjalan.
 
 ## Kecepatan dan cache
 

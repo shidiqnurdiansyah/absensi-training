@@ -18,7 +18,7 @@
  */
 
 const TZ = 'Asia/Jakarta';
-const API_VERSION = 5;
+const API_VERSION = 6;
 const MAX_PHOTO_MB = 4;
 const MAX_UPLOAD_MB = 20;
 const SESSION_SECONDS = 6 * 60 * 60;
@@ -35,13 +35,19 @@ const HEADERS = {
   Kuis: ['ID Sesi', 'ID Training', 'Nama Training', 'Jenis', 'Set', 'Status', 'Waktu per soal', 'Tampilkan kunci', 'Acak soal', 'Acak pilihan', 'Jumlah soal', 'Dibuka', 'Dimulai', 'Selesai', 'Dibuka oleh'],
   'Hasil Kuis': ['ID Sesi', 'ID Peserta', 'Nama Lengkap', 'Kantor Asal', 'ID Training', 'Jenis', 'Set', 'Gabung', 'Selesai', 'Dijawab', 'Benar', 'Jumlah soal', 'Nilai', 'Poin', 'Runtun', 'Total waktu (detik)', 'Soal terjawab'],
   'Jawaban Kuis': ['Waktu', 'ID Sesi', 'ID Peserta', 'Nama Lengkap', 'ID Soal', 'No', 'Jawaban', 'Kunci', 'Benar', 'Waktu (detik)', 'Poin'],
+  // Evaluasi pelatihan (versi 6)
+  'Evaluasi Pertanyaan': ['ID Pertanyaan', 'No', 'Bagian', 'Pertanyaan', 'Tipe', 'Pilihan', 'Wajib', 'Aktif'],
+  'Evaluasi Peserta': ['Waktu', 'ID Training', 'Nama Training', 'ID Peserta', 'Nama Lengkap', 'Kantor Asal', 'Rata-rata skala'],
+  Evaluasi: ['Waktu', 'ID Training', 'Nama Training', 'ID Peserta', 'Nama Lengkap', 'Kantor Asal', 'ID Pertanyaan', 'Bagian', 'Pertanyaan', 'Jawaban', 'Nilai'],
+  // Sertifikat (versi 6)
+  Sertifikat: ['Nomor', 'ID Training', 'Nama Training', 'ID Peserta', 'Nama Lengkap', 'Kantor Asal', 'Status', 'Diterbitkan', 'Oleh', 'ID File', 'Link'],
 };
 
 const KATEGORI = ['Materi', 'Modul lab', 'Tugas', 'Referensi', 'Foto kegiatan', 'Dokumen internal'];
 const FOTO = 'Foto kegiatan';
 
 // Kolom yang ditambahkan di versi baru: dibuat otomatis di sheet lama.
-const OPTIONAL_HEADERS = { Training: ['Status', 'Catatan', 'Link Report'] };
+const OPTIONAL_HEADERS = { Training: ['Status', 'Catatan', 'Link Report', 'Evaluasi'] };
 
 const STATUS_BERJALAN = 'Berjalan';
 const STATUS_SELESAI = 'Selesai';
@@ -74,6 +80,58 @@ const QUIZ_DEFAULT_TIME = 30;
 const QUIZ_IMAGE_FOLDER = 'Gambar soal';
 const NO_SET = 'Tanpa set';
 
+// Evaluasi pelatihan
+const EV = { Q: 'Evaluasi Pertanyaan', P: 'Evaluasi Peserta', A: 'Evaluasi' };
+const EV_SKALA = 'Skala 1-5';
+const EV_PILIHAN = 'Pilihan';
+const EV_TEKS = 'Teks';
+const EV_TYPES = [EV_SKALA, EV_PILIHAN, EV_TEKS];
+const EV_SCALE = ['Sangat tidak setuju', 'Tidak setuju', 'Netral', 'Setuju', 'Sangat setuju'];
+const EV_OPEN = 'Dibuka';
+const EV_CLOSED = 'Ditutup';
+/** Template standar: [bagian, pertanyaan, tipe, wajib]. */
+// Sertifikat
+const CERT_SHEET = 'Sertifikat';
+const CERT_TERBIT = 'Terbit';
+const CERT_PROSES = 'Diproses';
+const CERT_DITARIK = 'Ditarik';
+const CERT_FOLDER = 'Sertifikat';
+const CERT_DEFAULT_FORMAT = '{URUT}/SERT/{BULAN}/{TAHUN}';
+const CERT_MAX_MB = 8;
+const CERT_BUDGET_MS = 20000; // satu permintaan menerbitkan sebanyak yang muat dalam 20 detik
+const MIME_SLIDES = 'application/vnd.google-apps.presentation';
+const MIME_DOCS = 'application/vnd.google-apps.document';
+const ROMAWI = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+// Tag yang bisa ditulis di template. Urutan ini juga urutan tampilan di dashboard.
+const CERT_TAGS = [
+  ['NAMA', 'Nama lengkap peserta'],
+  ['INSTANSI', 'Kantor asal peserta'],
+  ['TRAINING', 'Nama training'],
+  ['TANGGAL', 'Tanggal pelaksanaan, misal 8–10 Desember 2026'],
+  ['DURASI', 'Lama training dalam hari kerja, misal 3 hari'],
+  ['NOMOR', 'Nomor sertifikat'],
+  ['TANGGAL_TERBIT', 'Tanggal sertifikat diterbitkan'],
+  ['NILAI_PRE', 'Nilai pre-test peserta'],
+  ['NILAI_POST', 'Nilai post-test peserta'],
+];
+const CERT_FORMAT_TOKENS = ['URUT', 'BULAN', 'BULAN_ANGKA', 'TAHUN', 'KODE'];
+
+const EV_DEFAULT = [
+  ['Materi', 'Materi sesuai dengan kebutuhan pekerjaan saya.', EV_SKALA, true],
+  ['Materi', 'Materi tersusun runtut dan mudah diikuti.', EV_SKALA, true],
+  ['Materi', 'Porsi praktik dan lab sudah cukup.', EV_SKALA, true],
+  ['Trainer', 'Trainer menguasai materi yang diajarkan.', EV_SKALA, true],
+  ['Trainer', 'Trainer menjelaskan dengan jelas dan mudah dipahami.', EV_SKALA, true],
+  ['Trainer', 'Trainer menanggapi pertanyaan peserta dengan baik.', EV_SKALA, true],
+  ['Fasilitas', 'Ruang kelas dan perangkat lab mendukung pembelajaran.', EV_SKALA, true],
+  ['Fasilitas', 'Modul dan materi yang dibagikan bermanfaat.', EV_SKALA, true],
+  ['Umum', 'Secara keseluruhan, saya puas dengan pelatihan ini.', EV_SKALA, true],
+  ['Umum', 'Saya akan merekomendasikan pelatihan ini ke rekan kerja.', EV_SKALA, true],
+  ['Umum', 'Apa yang paling bermanfaat dari pelatihan ini?', EV_TEKS, false],
+  ['Umum', 'Apa saran perbaikan untuk pelatihan berikutnya?', EV_TEKS, false],
+  ['Umum', 'Topik pelatihan lanjutan apa yang Anda minati?', EV_TEKS, false],
+];
+
 
 /* =================================================================
  * Pintu masuk API
@@ -95,6 +153,9 @@ const ROUTES = {
   quizPlay:    function (r) { return quizPlay_(r.pid, r.sid); },
   quizAnswer:  function (r) { return quizAnswer_(r.pid, r.sid, r.qid, r.choice, r.ms); },
   quizImage:   function (r) { return quizImage_(r.pid, r.sid, r.qid); },
+  evalForm:    function (r) { return evalForm_(r.pid); },
+  evalSubmit:  function (r) { return evalSubmit_(r.pid, r.answers); },
+  certDownload: function (r) { return certDownload_(r.pid); },
 
   // Dashboard trainer
   adminLogin:  function (r) { return adminLogin_(r.username, r.password); },
@@ -137,6 +198,23 @@ const ROUTES = {
   endQuiz:         function (r) { requireAdmin_(r.token); return endQuiz_(r.sid); },
   deleteQuiz:      function (r) { requireAdmin_(r.token); return deleteQuiz_(r.sid); },
   quizLive:        function (r) { requireAdmin_(r.token); return quizLive_(r.sid); },
+
+  // Evaluasi pelatihan
+  evalQuestions:      function (r) { requireAdmin_(r.token); return evalQuestionsAdmin_(); },
+  saveEvalQuestion:   function (r) { requireAdmin_(r.token); return saveEvalQuestion_(r.question); },
+  deleteEvalQuestion: function (r) { requireAdmin_(r.token); return deleteEvalQuestion_(r.id); },
+  setEvalOpen:        function (r) { requireAdmin_(r.token); return setEvalOpen_(r.trainingId, r.open); },
+  evalResults:        function (r) { requireAdmin_(r.token); return evalResults_(r.trainingId); },
+
+  // Sertifikat
+  certSettings:     function (r) { return certSettings_(requireAdmin_(r.token)); },
+  certCheck:        function (r) { requireRole_(requireAdmin_(r.token), ROLE_ADMIN); return certTemplateInfo_(certFileId_(r.template)); },
+  saveCertSettings: function (r) { return saveCertSettings_(r.template, r.format, requireRole_(requireAdmin_(r.token), ROLE_ADMIN)); },
+  certPreview:      function (r) { requireAdmin_(r.token); return certPreview_(r.trainingId); },
+  certList:         function (r) { return certList_(r.trainingId, requireAdmin_(r.token)); },
+  certIssue:        function (r) { return certIssue_(r.trainingId, r.pids, requireAdmin_(r.token)); },
+  certRevoke:       function (r) { requireAdmin_(r.token); return certRevoke_(r.trainingId, r.pid); },
+  certFile:         function (r) { requireAdmin_(r.token); return certFileData_(r.trainingId, r.pid); },
 };
 
 function doPost(e) {
@@ -295,6 +373,7 @@ function ensureSheets_(ss) {
       sh.setFrozenRows(1);
       markDirty_(name);
       if (name === QZ.SOAL) setupSoalSheet_(sh);
+      if (name === EV.Q) seedEvalQuestions_(sh);
     }
   });
 }
@@ -599,7 +678,7 @@ function dashboard_(date, sess) {
     serverTime: Utilities.formatDate(new Date(), TZ, 'HH:mm'),
     quizzes: liveSessions_(),
     trainings: trainings_().map(function (t) {
-      return { id: t.id, name: t.name, start: t.start, end: t.end, active: t.active, status: t.status, reportUrl: t.reportUrl };
+      return { id: t.id, name: t.name, start: t.start, end: t.end, active: t.active, status: t.status, reportUrl: t.reportUrl, evalOpen: t.evalOpen };
     }),
     participants: participants_().map(function (p) {
       const t = tmap[p.trainingId];
@@ -956,6 +1035,20 @@ function report_(trainingId) {
     materials: mats.filter(function (m) { return m.category !== FOTO && m.category !== 'Dokumen internal'; })
       .map(function (m) { return { title: m.title, category: m.category, kind: m.kind, fileName: m.fileName, visible: m.visible }; }),
     quiz: quizReport_(t.id, people),
+    evaluation: evalReport_(t.id),
+    certificates: certReport_(t.id),
+  };
+}
+
+/** Ringkasan evaluasi untuk report (null kalau belum ada yang mengisi). */
+function evalReport_(trainingId) {
+  const r = evalResults_(trainingId);
+  if (!r.respondents) return null;
+  return {
+    participants: r.participants, respondents: r.respondents, overall: r.overall, sections: r.sections, scale: r.scale,
+    questions: r.questions.map(function (q) {
+      return { section: q.section, text: q.text, type: q.type, n: q.n, avg: q.avg, dist: q.dist, choices: q.choices, texts: q.texts };
+    }),
   };
 }
 
@@ -1067,6 +1160,34 @@ function reportDoc_(trainingId, sess) {
       const qh = qt.getRow(0);
       for (let c = 0; c < qh.getNumCells(); c++) qh.getCell(c).setBackgroundColor('#DCE8F7').editAsText().setBold(true);
     }
+  }
+
+  if (r.evaluation) {
+    const ev = r.evaluation;
+    const f2 = function (n) { return n === null || n === undefined ? '–' : n.toFixed(2).replace('.', ','); };
+    body.appendParagraph('Evaluasi pelatihan').setHeading(H.HEADING2);
+    body.appendListItem('Responden: ' + ev.respondents + ' dari ' + ev.participants + ' peserta').setGlyphType(DocumentApp.GlyphType.BULLET);
+    if (r.certificates && r.certificates.issued) body.appendListItem('Sertifikat terbit: ' + r.certificates.issued + ' peserta').setGlyphType(DocumentApp.GlyphType.BULLET);
+    if (ev.overall !== null) body.appendListItem('Rata-rata seluruh pertanyaan skala: ' + f2(ev.overall) + ' dari 5').setGlyphType(DocumentApp.GlyphType.BULLET);
+    ev.sections.forEach(function (s) { body.appendListItem(s.section + ': ' + f2(s.avg) + ' dari 5').setGlyphType(DocumentApp.GlyphType.BULLET); });
+    const ecells = [['Bagian', 'Pertanyaan', 'Rata-rata', 'Jawaban']];
+    ev.questions.forEach(function (q) { if (q.avg !== null) ecells.push([q.section, q.text, f2(q.avg), String(q.n)]); });
+    if (ecells.length > 1) {
+      const et = body.appendTable(ecells);
+      et.editAsText().setFontSize(9);
+      const eh = et.getRow(0);
+      for (let c = 0; c < eh.getNumCells(); c++) eh.getCell(c).setBackgroundColor('#DCE8F7').editAsText().setBold(true);
+    }
+    ev.questions.forEach(function (q) {
+      if (q.choices.length) {
+        body.appendParagraph(q.text).setHeading(H.HEADING3);
+        q.choices.forEach(function (c) { body.appendListItem(c.option + ': ' + c.count).setGlyphType(DocumentApp.GlyphType.BULLET); });
+      }
+      if (q.texts.length) {
+        body.appendParagraph(q.text).setHeading(H.HEADING3);
+        q.texts.forEach(function (x) { body.appendListItem('"' + x.text + '" (' + x.name + ')').setGlyphType(DocumentApp.GlyphType.BULLET); });
+      }
+    });
   }
 
   if (r.photos.length) {
@@ -1794,6 +1915,8 @@ function quizState_(pid) {
     session: live ? { id: live.id, kind: live.kind, set: live.set, status: live.status, count: live.count, time: live.time } : null,
     me: null,
     joined: 0,
+    evaluation: null,
+    certificate: null,
     results: QUIZ_KINDS.filter(function (k) { return latest[k] && latest[k].answered > 0; }).map(function (k) {
       const r = latest[k];
       return { kind: k, set: r.set, score: r.score, correct: r.correct, total: r.total };
@@ -1805,6 +1928,8 @@ function quizState_(pid) {
     const r = here.filter(function (x) { return x.pid === p.id; })[0];
     if (r) out.me = progress_(r, live);
   }
+  out.evaluation = evalState_(p);
+  out.certificate = certState_(p, out.evaluation);
   return out;
 }
 
@@ -2172,6 +2297,727 @@ function deleteWhere_(name, colName, value) {
 
 
 /* =================================================================
+ * Evaluasi pelatihan
+ *
+ * Kuesioner ada di sheet "Evaluasi Pertanyaan" (template standar dibuat otomatis,
+ * boleh diedit dari dashboard atau langsung di sheet). Jawaban disimpan satu baris
+ * per pertanyaan di "Evaluasi", beserta teks pertanyaannya saat itu, jadi mengubah
+ * kuesioner tidak mengubah hasil lama. "Evaluasi Peserta" mencatat siapa yang sudah mengisi.
+ * ================================================================= */
+
+function seedEvalQuestions_(sh) {
+  const rows = EV_DEFAULT.map(function (d, i) {
+    return [newId_('E'), i + 1, d[0], d[1], d[2], '', d[3] ? 'Ya' : 'Tidak', 'Ya'];
+  });
+  sh.getRange(2, 1, rows.length, rows[0].length).setValues(rows);
+  try { sh.setColumnWidth(4, 380); } catch (err) { /* abaikan */ }
+}
+
+function normEvType_(v) {
+  const x = String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (/^(teks|text|isian|esai|essay|uraian|komentar)/.test(x)) return EV_TEKS;
+  if (/^(pilih|choice|opsi|option|ganda)/.test(x)) return EV_PILIHAN;
+  return EV_SKALA;
+}
+
+function evalOptions_(v) {
+  return String(v === null || v === undefined ? '' : v).split(/\s*[;\n]\s*/).map(function (o) { return clean_(o, 120); }).filter(Boolean).slice(0, 10);
+}
+
+function evalQuestionFromRow_(r) {
+  const type = normEvType_(str_(r['Tipe']));
+  const req = str_(r['Wajib']);
+  const act = str_(r['Aktif']);
+  return {
+    id: str_(r['ID Pertanyaan']),
+    no: num_(r['No'], 0),
+    section: clean_(str_(r['Bagian']), 40) || 'Umum',
+    text: cleanText_(str_(r['Pertanyaan']), 300),
+    type: type,
+    options: type === EV_PILIHAN ? evalOptions_(r['Pilihan']) : [],
+    required: req ? bool_(r['Wajib']) : type !== EV_TEKS,
+    active: act ? bool_(r['Aktif']) : true,
+    _row: r._row,
+  };
+}
+
+function evalQuestions_(fresh) {
+  const t = readTable_(EV.Q, fresh);
+  const list = t.rows.map(evalQuestionFromRow_).filter(function (q) { return q.text; });
+  list.sort(function (a, b) { return (a.no || 1e6) - (b.no || 1e6) || a._row - b._row; });
+  return { table: t, list: list };
+}
+
+/** Pertanyaan yang diketik langsung di sheet belum punya ID: beri ID supaya jawabannya bisa dikelompokkan. */
+function ensureEvalIds_() {
+  const peek = readTable_(EV.Q, true);
+  if (!peek.rows.some(function (r) { return str_(r['Pertanyaan']) && !str_(r['ID Pertanyaan']); })) return;
+  withLock_(function () {
+    const t = readTable_(EV.Q, true);
+    t.rows.forEach(function (r) { if (str_(r['Pertanyaan']) && !str_(r['ID Pertanyaan'])) setCell_(t, r._row, 'ID Pertanyaan', newId_('E')); });
+  });
+}
+
+function publicEvalQuestion_(q) {
+  return { id: q.id, no: q.no, section: q.section, text: q.text, type: q.type, options: q.options, required: q.required, active: q.active };
+}
+
+/* ---------- Kuesioner (dashboard) ---------- */
+
+function evalQuestionsAdmin_() {
+  ensureEvalIds_();
+  const Q = evalQuestions_(true);
+  let sheetUrl = ss_().getUrl();
+  try { sheetUrl += '#gid=' + Q.table.sheet.getSheetId(); } catch (err) { /* tanpa gid */ }
+  return { questions: Q.list.map(publicEvalQuestion_), types: EV_TYPES, scale: EV_SCALE, sheetUrl: sheetUrl };
+}
+
+function saveEvalQuestion_(f) {
+  f = f || {};
+  const text = cleanText_(f.text, 300);
+  if (!text) fail_('Tulis pertanyaannya dulu.');
+  const type = EV_TYPES.indexOf(f.type) > -1 ? f.type : normEvType_(f.type);
+  const options = type === EV_PILIHAN ? (Array.isArray(f.options) ? f.options : evalOptions_(f.options)).map(function (o) { return clean_(o, 120); }).filter(Boolean).slice(0, 10) : [];
+  if (type === EV_PILIHAN && options.length < 2) fail_('Pertanyaan pilihan butuh minimal dua pilihan jawaban.');
+  const cells = {
+    'Bagian': clean_(f.section, 40) || 'Umum', 'Pertanyaan': text, 'Tipe': type, 'Pilihan': options.join('; '),
+    'Wajib': f.required ? 'Ya' : 'Tidak', 'Aktif': f.active === false ? 'Tidak' : 'Ya',
+  };
+  const id = clean_(f.id, 40);
+  return withLock_(function () {
+    const Q = evalQuestions_(true);
+    const no = Math.round(num_(f.no, 0));
+    if (id) {
+      const q = Q.list.filter(function (x) { return x.id === id; })[0];
+      if (!q) fail_('Pertanyaan ini sudah tidak ada di sheet. Muat ulang.');
+      cells['No'] = no > 0 ? no : q.no;
+      updateRow_(Q.table, q._row, cells);
+      return { id: id };
+    }
+    let max = 0;
+    Q.list.forEach(function (q) { if (q.no > max) max = q.no; });
+    cells['ID Pertanyaan'] = newId_('E');
+    cells['No'] = no > 0 ? no : max + 1;
+    appendRow_(Q.table, cells);
+    return { id: cells['ID Pertanyaan'] };
+  });
+}
+
+function deleteEvalQuestion_(id) {
+  id = clean_(id, 40);
+  return withLock_(function () {
+    const Q = evalQuestions_(true);
+    const q = Q.list.filter(function (x) { return x.id === id; })[0];
+    if (!q) fail_('Pertanyaan ini sudah tidak ada di sheet.');
+    Q.table.sheet.deleteRow(q._row);
+    markDirty_(EV.Q);
+    return { id: id };
+  });
+}
+
+function setEvalOpen_(trainingId, open) {
+  return withLock_(function () {
+    const table = readTable_(SHEET.TRAINING);
+    const row = table.rows.filter(function (r) { return str_(r['ID Training']) === String(trainingId); })[0];
+    if (!row) fail_('Training tidak ditemukan. Muat ulang dashboard.');
+    if (open && !evalQuestions_(true).list.some(function (q) { return q.active; })) fail_('Belum ada pertanyaan evaluasi yang aktif.');
+    setCell_(table, row._row, 'Evaluasi', open ? EV_OPEN : EV_CLOSED);
+    return { id: String(trainingId), evalOpen: !!open };
+  });
+}
+
+/* ---------- Peserta ---------- */
+
+function evalDone_(trainingId, pid) {
+  const rows = readTable_(EV.P).rows;
+  for (let i = rows.length - 1; i >= 0; i--) {
+    if (str_(rows[i]['ID Training']) === trainingId && str_(rows[i]['ID Peserta']) === pid) return str_(rows[i]['Waktu']);
+  }
+  return '';
+}
+
+/** Ringkas untuk halaman peserta (ikut di quizState): evaluasi dibuka? sudah mengisi? */
+function evalState_(p) {
+  const t = trainingMap_()[p.trainingId];
+  const doneAt = evalDone_(p.trainingId, p.id);
+  return { open: !!(t && t.evalOpen), done: !!doneAt, doneAt: doneAt };
+}
+
+function evalForm_(pid) {
+  const p = quizParticipant_(pid);
+  const st = evalState_(p);
+  if (st.done) return { done: true, doneAt: st.doneAt };
+  if (!st.open) fail_('Evaluasi untuk training ini belum dibuka trainer.');
+  const t = trainingMap_()[p.trainingId];
+  return {
+    done: false,
+    training: t ? t.name : '',
+    scale: EV_SCALE,
+    questions: evalQuestions_().list.filter(function (q) { return q.active; }).map(publicEvalQuestion_),
+  };
+}
+
+function evalSubmit_(pid, answers) {
+  const p = quizParticipant_(pid);
+  answers = answers && typeof answers === 'object' ? answers : {};
+  const t = trainingMap_()[p.trainingId];
+  if (!t || !t.evalOpen) fail_('Evaluasi untuk training ini sudah ditutup trainer.');
+  const qs = evalQuestions_(true).list.filter(function (q) { return q.active; });
+  if (!qs.length) fail_('Belum ada pertanyaan evaluasi.');
+  const rows = [];
+  const missing = [];
+  const scores = [];
+  qs.forEach(function (q, i) {
+    const raw = answers[q.id];
+    let text = '', score = '';
+    if (q.type === EV_SKALA) {
+      const n = Math.round(num_(raw, 0));
+      if (n >= 1 && n <= 5) { score = n; text = EV_SCALE[n - 1]; scores.push(n); }
+    } else if (q.type === EV_PILIHAN) {
+      const v = clean_(raw, 120);
+      if (v && q.options.indexOf(v) > -1) text = v;
+    } else {
+      text = cleanText_(raw, 1000);
+    }
+    if (!text) { if (q.required) missing.push(i + 1); return; }
+    rows.push({
+      'ID Training': t.id, 'Nama Training': t.name, 'ID Peserta': p.id, 'Nama Lengkap': p.name, 'Kantor Asal': p.office,
+      'ID Pertanyaan': q.id, 'Bagian': q.section, 'Pertanyaan': q.text, 'Jawaban': text, 'Nilai': score,
+    });
+  });
+  if (missing.length) fail_('Pertanyaan nomor ' + missing.join(', ') + ' wajib diisi.');
+  return withLock_(function () {
+    if (evalDone_(t.id, p.id)) return { done: true, already: true };
+    const now = nowText_();
+    rows.forEach(function (r) { r['Waktu'] = now; });
+    appendRows_(headerTable_(EV.A), rows);
+    const avg = scores.length ? Math.round(scores.reduce(function (a, b) { return a + b; }, 0) * 100 / scores.length) / 100 : '';
+    appendRow_(readTable_(EV.P, true), {
+      'Waktu': now, 'ID Training': t.id, 'Nama Training': t.name, 'ID Peserta': p.id, 'Nama Lengkap': p.name,
+      'Kantor Asal': p.office, 'Rata-rata skala': avg,
+    });
+    return { done: true, doneAt: now };
+  });
+}
+
+/* ---------- Hasil (dashboard & report) ---------- */
+
+function evalResults_(trainingId) {
+  const tid = clean_(trainingId, 40);
+  const t = trainingMap_()[tid];
+  if (!t) fail_('Pilih satu training dulu.');
+  const people = participants_().filter(function (p) { return p.trainingId === tid; });
+  const resp = readTable_(EV.P).rows.filter(function (r) { return str_(r['ID Training']) === tid; }).map(function (r) {
+    return { pid: str_(r['ID Peserta']), name: str_(r['Nama Lengkap']), office: str_(r['Kantor Asal']), at: str_(r['Waktu']), avg: num_(r['Rata-rata skala'], null) };
+  });
+  const current = evalQuestions_().list;
+  const order = {};
+  current.forEach(function (q, i) { order[q.id] = i; });
+  const byQ = {};
+  readTable_(EV.A).rows.forEach(function (r) {
+    if (str_(r['ID Training']) !== tid) return;
+    const id = str_(r['ID Pertanyaan']) || str_(r['Pertanyaan']);
+    let g = byQ[id];
+    if (!g) {
+      const cur = current.filter(function (q) { return q.id === id; })[0];
+      g = byQ[id] = {
+        id: id, section: cur ? cur.section : str_(r['Bagian']) || 'Umum', text: str_(r['Pertanyaan']),
+        type: cur ? cur.type : (num_(r['Nilai'], 0) ? EV_SKALA : EV_TEKS), n: 0, sum: 0, dist: [0, 0, 0, 0, 0], choices: {}, texts: [],
+      };
+    }
+    g.n++;
+    const score = num_(r['Nilai'], 0);
+    const ans = str_(r['Jawaban']);
+    if (score >= 1 && score <= 5) { g.sum += score; g.dist[score - 1]++; }
+    else if (g.type === EV_PILIHAN) g.choices[ans] = (g.choices[ans] || 0) + 1;
+    else g.texts.push({ name: str_(r['Nama Lengkap']), office: str_(r['Kantor Asal']), text: ans });
+  });
+  const list = Object.keys(byQ).map(function (k) { return byQ[k]; }).sort(function (a, b) {
+    const oa = a.id in order ? order[a.id] : 1e6, ob = b.id in order ? order[b.id] : 1e6;
+    return oa - ob;
+  }).map(function (g) {
+    const scaleN = g.dist.reduce(function (a, b) { return a + b; }, 0);
+    return {
+      id: g.id, section: g.section, text: g.text, type: g.type, n: g.n,
+      avg: scaleN ? Math.round(g.sum * 100 / scaleN) / 100 : null, dist: g.dist,
+      choices: Object.keys(g.choices).map(function (k) { return { option: k, count: g.choices[k] }; }).sort(function (a, b) { return b.count - a.count; }),
+      texts: g.texts,
+    };
+  });
+  const sections = [];
+  const secMap = {};
+  list.forEach(function (q) {
+    if (q.avg === null) return;
+    if (!secMap[q.section]) { secMap[q.section] = { section: q.section, sum: 0, n: 0 }; sections.push(secMap[q.section]); }
+    secMap[q.section].sum += q.avg;
+    secMap[q.section].n++;
+  });
+  const scaleQs = list.filter(function (q) { return q.avg !== null; });
+  const done = {};
+  resp.forEach(function (r) { done[r.pid] = r; });
+  return {
+    training: { id: t.id, name: t.name, evalOpen: t.evalOpen },
+    participants: people.length,
+    respondents: resp.length,
+    overall: scaleQs.length ? Math.round(scaleQs.reduce(function (a, q) { return a + q.avg; }, 0) * 100 / scaleQs.length) / 100 : null,
+    sections: sections.map(function (x) { return { section: x.section, avg: Math.round(x.sum * 100 / x.n) / 100 }; }),
+    questions: list,
+    pending: people.filter(function (p) { return !done[p.id]; }).map(function (p) { return { name: p.name, office: p.office }; }),
+    scale: EV_SCALE,
+  };
+}
+
+
+/* =================================================================
+ * Sertifikat
+ * Template Google Slides (atau Google Docs) berisi tag seperti {{NAMA}}.
+ * Saat diterbitkan, template disalin, tagnya diganti data peserta, lalu
+ * diekspor jadi PDF ke folder training/Sertifikat. File PDF tetap privat:
+ * peserta mengunduhnya lewat API setelah mengisi evaluasi.
+ * ================================================================= */
+
+/* ---------- Pengaturan ---------- */
+
+function certSettings_(sess) {
+  const pr = props_();
+  const id = pr.getProperty('CERT_TEMPLATE_ID') || '';
+  const format = pr.getProperty('CERT_FORMAT') || CERT_DEFAULT_FORMAT;
+  return {
+    template: id ? {
+      id: id,
+      name: pr.getProperty('CERT_TEMPLATE_NAME') || '',
+      kind: pr.getProperty('CERT_TEMPLATE_KIND') || '',
+      url: templateUrl_(id, pr.getProperty('CERT_TEMPLATE_KIND')),
+    } : null,
+    format: format,
+    next: certSeqPeek_(),
+    example: certNumber_(format, certSeqPeek_(), new Date(), 'TR001'),
+    tags: CERT_TAGS.map(function (t) { return { tag: '{{' + t[0] + '}}', desc: t[1] }; }),
+    tokens: CERT_FORMAT_TOKENS,
+    canEdit: !!sess && sess.role === ROLE_ADMIN,
+  };
+}
+
+function templateUrl_(id, kind) {
+  return kind === 'Google Docs' ? 'https://docs.google.com/document/d/' + id + '/edit' : 'https://docs.google.com/presentation/d/' + id + '/edit';
+}
+
+/** Terima link Google Slides/Docs/Drive atau ID file langsung. */
+function certFileId_(link) {
+  const s = String(link || '').trim();
+  if (!s) fail_('Tempel link template Google Slides dulu.');
+  const m = /\/d\/([a-zA-Z0-9_-]{20,})/.exec(s) || /[?&]id=([a-zA-Z0-9_-]{20,})/.exec(s) || /^([a-zA-Z0-9_-]{20,})$/.exec(s);
+  if (!m) fail_('Link template tidak dikenali. Salin link dari tombol Bagikan atau dari address bar Google Slides.');
+  return m[1];
+}
+
+/** Buka template, pastikan jenisnya bisa dipakai, dan catat tag apa saja yang ada di dalamnya. */
+function certTemplateInfo_(id) {
+  let file;
+  try { file = DriveApp.getFileById(id); } catch (err) {
+    fail_('Template tidak ditemukan, atau akun Google pemilik script ini tidak punya akses ke file tersebut.');
+  }
+  if (file.isTrashed()) fail_('File template ada di tempat sampah Google Drive. Pulihkan dulu, atau pakai file lain.');
+  const mime = file.getMimeType();
+  let kind, text, pages = 1;
+  if (mime === MIME_SLIDES) {
+    kind = 'Google Slides';
+    const pres = SlidesApp.openById(id);
+    const slides = pres.getSlides();
+    pages = slides.length;
+    text = slides.map(function (sl) { return slideText_(sl.getPageElements()); }).join('\n');
+  } else if (mime === MIME_DOCS) {
+    kind = 'Google Docs';
+    const doc = DocumentApp.openById(id);
+    text = [doc.getBody(), doc.getHeader(), doc.getFooter()].map(function (x) { return x ? x.getText() : ''; }).join('\n');
+  } else if (/presentationml|powerpoint/i.test(mime)) {
+    fail_('File ini masih PowerPoint (.pptx). Buka di Google Slides, pilih File → Simpan sebagai Google Slide, lalu tempel link file hasilnya.');
+  } else if (/wordprocessingml|msword/i.test(mime)) {
+    fail_('File ini masih Word (.docx). Buka di Google Docs, pilih File → Simpan sebagai Google Dokumen, lalu tempel link file hasilnya.');
+  } else {
+    fail_('Template harus berupa Google Slides atau Google Docs. File ini bertipe ' + mime + '.');
+  }
+  const known = {};
+  CERT_TAGS.forEach(function (t) { known[t[0]] = true; });
+  known.KANTOR = true; // nama lain untuk INSTANSI
+  const found = [], unknown = [];
+  // Tag ditulis persis: dua kurung kurawal, huruf besar, tanpa spasi. Selain itu dianggap tidak dikenal.
+  const re = /\{\{([^{}]{1,40})\}\}/g;
+  let m;
+  while ((m = re.exec(text))) {
+    const tag = m[1];
+    const list = known[tag] ? found : unknown;
+    if (list.indexOf(tag) < 0) list.push(tag);
+  }
+  return {
+    id: id, name: file.getName(), kind: kind, url: templateUrl_(id, kind), pages: pages,
+    found: found.map(function (t) { return '{{' + t + '}}'; }),
+    unknown: unknown.map(function (t) { return '{{' + t + '}}'; }),
+    hasName: found.indexOf('NAMA') > -1,
+  };
+}
+
+function slideText_(elements) {
+  const T = SlidesApp.PageElementType;
+  return elements.map(function (el) {
+    const type = el.getPageElementType();
+    if (type === T.SHAPE) return el.asShape().getText().asString();
+    if (type === T.GROUP) return slideText_(el.asGroup().getChildren());
+    if (type === T.TABLE) {
+      const tb = el.asTable(), out = [];
+      for (let r = 0; r < tb.getNumRows(); r++) for (let c = 0; c < tb.getNumColumns(); c++) {
+        try { out.push(tb.getCell(r, c).getText().asString()); } catch (err) { /* sel gabungan */ }
+      }
+      return out.join('\n');
+    }
+    return '';
+  }).join('\n');
+}
+
+function saveCertSettings_(template, format, sess) {
+  const pr = props_();
+  const out = {};
+  if (template !== undefined && template !== null && String(template).trim()) {
+    const info = certTemplateInfo_(certFileId_(template));
+    if (!info.hasName) fail_('Template belum punya tag {{NAMA}}. Ketik {{NAMA}} di tempat nama peserta, lalu periksa lagi.');
+    pr.setProperty('CERT_TEMPLATE_ID', info.id);
+    pr.setProperty('CERT_TEMPLATE_NAME', info.name);
+    pr.setProperty('CERT_TEMPLATE_KIND', info.kind);
+    out.info = info;
+  }
+  if (format !== undefined && format !== null) {
+    const f = clean_(format, 80) || CERT_DEFAULT_FORMAT;
+    if (f.indexOf('{URUT}') < 0) fail_('Format nomor harus memuat {URUT} supaya setiap sertifikat punya nomor berbeda.');
+    const bad = (f.match(/\{[^}]*\}/g) || []).filter(function (x) { return CERT_FORMAT_TOKENS.indexOf(x.slice(1, -1)) < 0; });
+    if (bad.length) fail_('Format nomor memakai ' + bad.join(', ') + ' yang tidak dikenal. Pilihan yang ada: {' + CERT_FORMAT_TOKENS.join('}, {') + '}.');
+    pr.setProperty('CERT_FORMAT', f);
+  }
+  const st = certSettings_(sess);
+  st.info = out.info || null;
+  return st;
+}
+
+function certTemplate_() {
+  const pr = props_();
+  const id = pr.getProperty('CERT_TEMPLATE_ID');
+  if (!id) fail_('Template sertifikat belum dipasang. Admin perlu menempel link Google Slides di menu Evaluasi & sertifikat → Atur template.');
+  return { id: id, kind: pr.getProperty('CERT_TEMPLATE_KIND') || 'Google Slides', name: pr.getProperty('CERT_TEMPLATE_NAME') || '' };
+}
+
+/* ---------- Nomor ---------- */
+
+function certNumber_(format, n, date, trainingId) {
+  const y = Utilities.formatDate(date, TZ, 'yyyy');
+  const mo = +Utilities.formatDate(date, TZ, 'MM');
+  return String(format || CERT_DEFAULT_FORMAT)
+    .replace(/\{URUT\}/g, String(n).padStart(3, '0'))
+    .replace(/\{BULAN_ANGKA\}/g, String(mo).padStart(2, '0'))
+    .replace(/\{BULAN\}/g, ROMAWI[mo - 1])
+    .replace(/\{TAHUN\}/g, y)
+    .replace(/\{KODE\}/g, trainingId || '');
+}
+
+function certSeqKey_(date) { return 'CERT_SEQ_' + Utilities.formatDate(date || new Date(), TZ, 'yyyy'); }
+
+/** Nomor urut berikutnya tanpa memakainya (untuk contoh). */
+function certSeqPeek_() {
+  return (+(PropertiesService.getScriptProperties().getProperty(certSeqKey_()) || 0)) + 1;
+}
+
+/** Hanya dipanggil di dalam withLock_: nomor urut per tahun, dibaca langsung supaya tidak ganda. */
+function certSeqNext_(date) {
+  const key = certSeqKey_(date);
+  const real = PropertiesService.getScriptProperties();
+  const n = (+(real.getProperty(key) || 0)) + 1;
+  real.setProperty(key, String(n));
+  if (REQ.props) REQ.props = null; // ingatan properti permintaan ini sudah usang
+  return n;
+}
+
+/* ---------- Data peserta untuk tag ---------- */
+
+function certPeriod_(t) {
+  const a = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t.start || ''), b = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t.end || '');
+  if (!a) return '';
+  const da = +a[3], ma = BULAN[+a[2] - 1], ya = a[1];
+  if (!b || t.end === t.start) return da + ' ' + ma + ' ' + ya;
+  const db = +b[3], mb = BULAN[+b[2] - 1], yb = b[1];
+  if (ya === yb && ma === mb) return da + '–' + db + ' ' + ma + ' ' + ya;
+  if (ya === yb) return da + ' ' + ma + ' – ' + db + ' ' + mb + ' ' + ya;
+  return da + ' ' + ma + ' ' + ya + ' – ' + db + ' ' + mb + ' ' + yb;
+}
+
+function certDuration_(t) {
+  if (!isDate_(t.start)) return '';
+  const days = reportDays_({ start: t.start, end: isDate_(t.end) ? t.end : t.start }, []).length;
+  return days ? days + ' hari' : '';
+}
+
+function certScores_(trainingId) {
+  const out = {};
+  results_().list.forEach(function (r) {
+    if (r.trainingId !== trainingId || r.answered <= 0) return;
+    const k = r.pid + '|' + r.kind;
+    const prev = out[k];
+    if (!prev || r.joinedAt > prev.joinedAt) out[k] = r;
+  });
+  return out;
+}
+
+function certValues_(t, p, number, issuedAt, scores) {
+  const pre = scores[p.id + '|Pre-test'], post = scores[p.id + '|Post-test'];
+  const d = /^(\d{4})-(\d{2})-(\d{2})/.exec(issuedAt || today_());
+  return {
+    NAMA: p.name, INSTANSI: p.office, KANTOR: p.office, TRAINING: t.name,
+    TANGGAL: certPeriod_(t), DURASI: certDuration_(t), NOMOR: number,
+    TANGGAL_TERBIT: d ? (+d[3]) + ' ' + BULAN[+d[2] - 1] + ' ' + d[1] : '',
+    NILAI_PRE: pre ? String(pre.score) : '-', NILAI_POST: post ? String(post.score) : '-',
+  };
+}
+
+/** Salin template, isi tagnya, ekspor jadi PDF. Salinan sementara langsung dibuang. */
+function certPdf_(tpl, values, fileName, folder) {
+  let copy;
+  try {
+    copy = DriveApp.getFileById(tpl.id).makeCopy('(sementara) ' + fileName, folder);
+  } catch (err) {
+    fail_('Template sertifikat tidak bisa disalin. Periksa apakah file template masih ada: ' + err.message);
+  }
+  try {
+    const keys = Object.keys(values);
+    if (tpl.kind === 'Google Docs') {
+      const doc = DocumentApp.openById(copy.getId());
+      [doc.getBody(), doc.getHeader(), doc.getFooter()].forEach(function (part) {
+        if (!part) return;
+        keys.forEach(function (k) { part.replaceText('\\{\\{' + k + '\\}\\}', String(values[k])); });
+      });
+      doc.saveAndClose();
+    } else {
+      const pres = SlidesApp.openById(copy.getId());
+      keys.forEach(function (k) { pres.replaceAllText('{{' + k + '}}', String(values[k]), true); });
+      pres.saveAndClose();
+    }
+    return copy.getAs('application/pdf').setName(fileName + '.pdf');
+  } finally {
+    try { copy.setTrashed(true); } catch (err) { /* abaikan */ }
+  }
+}
+
+function certFolder_(trainingId) {
+  const parent = trainingFolder_(trainingId);
+  const it = parent.getFoldersByName(CERT_FOLDER);
+  return it.hasNext() ? it.next() : parent.createFolder(CERT_FOLDER);
+}
+
+function certFileName_(t, p) {
+  return ('Sertifikat - ' + p.name + ' - ' + t.name).replace(/[\\/:*?"<>|]+/g, '-').slice(0, 150);
+}
+
+/* ---------- Baris sheet ---------- */
+
+function certRows_(fresh) {
+  const t = readTable_(CERT_SHEET, fresh);
+  return {
+    table: t,
+    list: t.rows.map(function (r) {
+      return {
+        number: str_(r['Nomor']), trainingId: str_(r['ID Training']), pid: str_(r['ID Peserta']),
+        status: str_(r['Status']), issuedAt: str_(r['Diterbitkan'], t.tz, 'yyyy-MM-dd HH:mm:ss'), by: str_(r['Oleh']),
+        fileId: str_(r['ID File']), _row: r._row,
+      };
+    }).filter(function (c) { return c.trainingId && c.pid; }),
+  };
+}
+
+function certFor_(list, trainingId, pid) {
+  for (let i = list.length - 1; i >= 0; i--) if (list[i].trainingId === trainingId && list[i].pid === pid) return list[i];
+  return null;
+}
+
+function certIssued_(c) { return !!(c && c.status === CERT_TERBIT && c.fileId); }
+
+/* ---------- Peserta ---------- */
+
+/** none: belum ada apa-apa, waiting: evaluasi terisi tapi belum terbit, locked: terbit tapi evaluasi belum, ready: bisa diunduh. */
+function certState_(p, ev) {
+  const c = certFor_(certRows_().list, p.trainingId, p.id);
+  const issued = certIssued_(c);
+  if (issued && ev.done) return { status: 'ready', number: c.number };
+  if (issued) return { status: 'locked', number: c.number };
+  return { status: ev.done ? 'waiting' : 'none' };
+}
+
+function certDownload_(pid) {
+  const p = quizParticipant_(pid);
+  const ev = evalState_(p);
+  const c = certFor_(certRows_().list, p.trainingId, p.id);
+  if (!certIssued_(c)) fail_('Sertifikatmu belum diterbitkan trainer.');
+  if (!ev.done) fail_('Isi evaluasi pelatihan dulu, lalu sertifikat bisa diunduh.');
+  return certBlob_(c);
+}
+
+function certBlob_(c) {
+  let file;
+  try { file = DriveApp.getFileById(c.fileId); } catch (err) { fail_('File sertifikat tidak ditemukan di Google Drive. Minta trainer menerbitkannya ulang.'); }
+  if (file.isTrashed()) fail_('File sertifikat sudah dihapus dari Google Drive. Minta trainer menerbitkannya ulang.');
+  if (file.getSize() > CERT_MAX_MB * 1024 * 1024) fail_('File sertifikat terlalu besar untuk diunduh lewat halaman ini.');
+  const blob = file.getBlob();
+  return { number: c.number, fileName: file.getName(), mimeType: 'application/pdf', data: Utilities.base64Encode(blob.getBytes()) };
+}
+
+/* ---------- Dashboard ---------- */
+
+function certTraining_(trainingId) {
+  const t = trainingMap_()[clean_(trainingId, 40)];
+  if (!t) fail_('Pilih satu training dulu.');
+  return t;
+}
+
+function certList_(trainingId, sess) {
+  const t = certTraining_(trainingId);
+  const people = participants_().filter(function (p) { return p.trainingId === t.id; })
+    .sort(function (a, b) { return a.name.localeCompare(b.name); });
+  const ids = {};
+  people.forEach(function (p) { ids[p.id] = true; });
+  const att = attendance_(null).rows.filter(function (a) { return ids[a.pid] && a.checkIn; });
+  const days = reportDays_(t, att);
+  const today = today_();
+  const present = {};
+  att.forEach(function (a) { present[a.pid] = (present[a.pid] || 0) + 1; });
+  const evDone = {};
+  readTable_(EV.P).rows.forEach(function (r) { if (str_(r['ID Training']) === t.id) evDone[str_(r['ID Peserta'])] = true; });
+  const certs = certRows_().list;
+  const rows = people.map(function (p) {
+    const c = certFor_(certs, t.id, p.id);
+    return {
+      pid: p.id, name: p.name, office: p.office, present: present[p.id] || 0, evalDone: !!evDone[p.id],
+      cert: c && c.status !== CERT_DITARIK ? { number: c.number, status: c.status, issuedAt: c.issuedAt, by: c.by } : null,
+    };
+  });
+  const settings = certSettings_(sess);
+  return {
+    training: { id: t.id, name: t.name, evalOpen: t.evalOpen },
+    template: settings.template,
+    canEdit: settings.canEdit,
+    days: days.length,
+    elapsed: days.filter(function (d) { return d <= today; }).length,
+    rows: rows,
+    counts: {
+      participants: rows.length,
+      issued: rows.filter(function (r) { return r.cert && r.cert.status === CERT_TERBIT; }).length,
+      ready: rows.filter(function (r) { return r.cert && r.cert.status === CERT_TERBIT && r.evalDone; }).length,
+    },
+  };
+}
+
+/** Contoh PDF dengan data peserta pertama (atau data contoh) tanpa menyimpan apa pun. */
+function certPreview_(trainingId) {
+  const tpl = certTemplate_();
+  const t = trainingId ? certTraining_(trainingId) : { id: 'TR001', name: 'Nama Training', start: today_(), end: today_() };
+  const p = participants_().filter(function (x) { return x.trainingId === t.id; })
+    .sort(function (a, b) { return a.name.localeCompare(b.name); })[0] || { id: '-', name: 'Nama Peserta', office: 'Kantor Asal' };
+  const format = props_().getProperty('CERT_FORMAT') || CERT_DEFAULT_FORMAT;
+  const number = certNumber_(format, certSeqPeek_(), new Date(), t.id);
+  const values = certValues_(t, p, number, today_(), certScores_(t.id));
+  const blob = certPdf_(tpl, values, 'Contoh sertifikat - ' + p.name, rootFolder_());
+  return { name: p.name, number: number, fileName: blob.getName(), mimeType: 'application/pdf', data: Utilities.base64Encode(blob.getBytes()) };
+}
+
+/**
+ * Terbitkan (atau buat ulang) sertifikat untuk daftar peserta. Satu permintaan berhenti
+ * setelah sekitar 20 detik; sisanya dikembalikan supaya dashboard memanggil lagi.
+ */
+function certIssue_(trainingId, pids, sess) {
+  const t = certTraining_(trainingId);
+  const tpl = certTemplate_();
+  const list = (Array.isArray(pids) ? pids : []).map(function (x) { return clean_(x, 40); }).filter(Boolean).slice(0, 200);
+  if (!list.length) fail_('Pilih peserta yang mau diterbitkan sertifikatnya.');
+  const byId = {};
+  participants_().forEach(function (p) { if (p.trainingId === t.id) byId[p.id] = p; });
+  const folder = certFolder_(t.id);
+  const scores = certScores_(t.id);
+  const started = Date.now();
+  const issued = [], errors = [], remaining = [];
+  list.forEach(function (pid, i) {
+    if (i > 0 && Date.now() - started > CERT_BUDGET_MS) { remaining.push(pid); return; }
+    const p = byId[pid];
+    if (!p) { errors.push({ pid: pid, error: 'Peserta tidak terdaftar di training ini.' }); return; }
+    try {
+      issued.push(certIssueOne_(t, p, tpl, folder, scores, sess));
+    } catch (err) {
+      errors.push({ pid: pid, name: p.name, error: String(err && err.message || err) });
+    }
+  });
+  return { issued: issued, errors: errors, remaining: remaining };
+}
+
+function certIssueOne_(t, p, tpl, folder, scores, sess) {
+  // 1. Pesan nomor (sekali seumur sertifikat, dipakai lagi saat dibuat ulang).
+  const slot = withLock_(function () {
+    const C = certRows_(true);
+    const c = certFor_(C.list, t.id, p.id);
+    if (c && c.number) return { number: c.number, oldFile: c.fileId };
+    const now = new Date();
+    const number = certNumber_(props_().getProperty('CERT_FORMAT') || CERT_DEFAULT_FORMAT, certSeqNext_(now), now, t.id);
+    appendRow_(C.table, {
+      'Nomor': number, 'ID Training': t.id, 'Nama Training': t.name, 'ID Peserta': p.id,
+      'Nama Lengkap': p.name, 'Kantor Asal': p.office, 'Status': CERT_PROSES,
+    });
+    return { number: number, oldFile: '' };
+  });
+  // 2. Buat PDF di luar kunci: lambat (beberapa detik) dan tidak menyentuh sheet.
+  const issuedAt = nowText_();
+  const blob = certPdf_(tpl, certValues_(t, p, slot.number, issuedAt, scores), certFileName_(t, p), folder);
+  const file = folder.createFile(blob);
+  // 3. Catat hasilnya.
+  withLock_(function () {
+    const C = certRows_(true);
+    const c = certFor_(C.list, t.id, p.id);
+    const rec = {
+      'Nomor': slot.number, 'Nama Training': t.name, 'Nama Lengkap': p.name, 'Kantor Asal': p.office,
+      'Status': CERT_TERBIT, 'Diterbitkan': issuedAt, 'Oleh': sess.name || sess.u, 'ID File': file.getId(), 'Link': file.getUrl(),
+    };
+    const guard = { 'ID Training': t.id, 'ID Peserta': p.id };
+    if (!c || !updateRow_(C.table, c._row, rec, guard)) {
+      appendRow_(C.table, Object.assign({ 'ID Training': t.id, 'ID Peserta': p.id }, rec));
+    }
+  });
+  if (slot.oldFile && slot.oldFile !== file.getId()) {
+    try { DriveApp.getFileById(slot.oldFile).setTrashed(true); } catch (err) { /* file lama sudah tidak ada */ }
+  }
+  return { pid: p.id, name: p.name, number: slot.number, issuedAt: issuedAt };
+}
+
+/** Tarik sertifikat: file dibuang, nomornya tetap tercatat dan dipakai lagi kalau diterbitkan ulang. */
+function certRevoke_(trainingId, pid) {
+  const t = certTraining_(trainingId);
+  const id = clean_(pid, 40);
+  const fileId = withLock_(function () {
+    const C = certRows_(true);
+    const c = certFor_(C.list, t.id, id);
+    if (!c || c.status === CERT_DITARIK) fail_('Sertifikat peserta ini belum diterbitkan.');
+    updateRow_(C.table, c._row, { 'Status': CERT_DITARIK, 'ID File': '', 'Link': '' }, { 'ID Training': t.id, 'ID Peserta': id });
+    return c.fileId;
+  });
+  if (fileId) { try { DriveApp.getFileById(fileId).setTrashed(true); } catch (err) { /* sudah tidak ada */ } }
+  return { pid: id, revoked: true };
+}
+
+function certFileData_(trainingId, pid) {
+  const t = certTraining_(trainingId);
+  const c = certFor_(certRows_().list, t.id, clean_(pid, 40));
+  if (!certIssued_(c)) fail_('Sertifikat peserta ini belum diterbitkan.');
+  return certBlob_(c);
+}
+
+/** Ringkasan untuk report training. */
+function certReport_(trainingId) {
+  const list = certRows_().list.filter(function (c) { return c.trainingId === trainingId && certIssued_(c); });
+  return { issued: list.length };
+}
+
+
+/* =================================================================
  * Cache baca sheet
  * Membaca Google Sheet memakan 0,5–1 detik per sheet. Isi sheet disimpan di CacheService
  * di bawah token versi. Setiap kali script menulis ke sebuah sheet, tokennya diganti setelah
@@ -2179,7 +3025,7 @@ function deleteWhere_(name, colName, value) {
  * di Google Sheet mengganti token lewat onEdit, dan cache kedaluwarsa sendiri setelah 5 menit.
  * ================================================================= */
 
-const CACHED_SHEETS = { Peserta: true, Absensi: true, Training: true, Materi: true, Soal: true, Kuis: true, 'Hasil Kuis': true };
+const CACHED_SHEETS = { Peserta: true, Absensi: true, Training: true, Materi: true, Soal: true, Kuis: true, 'Hasil Kuis': true, 'Evaluasi Pertanyaan': true, 'Evaluasi Peserta': true, Evaluasi: true, Sertifikat: true };
 const TABLE_TTL = 300;
 const CHUNK_CHARS = 30000; // batas nilai CacheService 100 KB, aman untuk huruf multibyte
 
@@ -2310,6 +3156,7 @@ function trainings_() {
       status: activeOf_(r) ? STATUS_BERJALAN : STATUS_SELESAI,
       notes: str_(r['Catatan']),
       reportUrl: str_(r['Link Report']),
+      evalOpen: str_(r['Evaluasi']) === EV_OPEN,
     };
   }).filter(function (x) { return x.id && x.name; });
 }
@@ -2439,7 +3286,7 @@ function ss_() { return REQ.ss || (REQ.ss = SpreadsheetApp.getActiveSpreadsheet(
 function sheet_(name) {
   if (REQ.sheets[name]) return REQ.sheets[name];
   let sh = ss_().getSheetByName(name);
-  if (!sh && (name === SHEET.MATERI || name === QZ.SOAL || name === QZ.SESI || name === QZ.HASIL || name === QZ.JAWABAN)) {
+  if (!sh && (name === SHEET.MATERI || name === QZ.SOAL || name === QZ.SESI || name === QZ.HASIL || name === QZ.JAWABAN || name === EV.Q || name === EV.P || name === EV.A || name === CERT_SHEET)) {
     // Sheet Materi (versi 2) dan sheet kuis (versi 5) dibuat otomatis kalau belum ada.
     ensureSheets_(ss_());
     sh = ss_().getSheetByName(name);
