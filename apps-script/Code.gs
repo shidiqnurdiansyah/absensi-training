@@ -18,7 +18,7 @@
  */
 
 const TZ = 'Asia/Jakarta';
-const API_VERSION = 7;
+const API_VERSION = 8;
 const MAX_PHOTO_MB = 4;
 const MAX_UPLOAD_MB = 20;
 const SESSION_SECONDS = 6 * 60 * 60;
@@ -203,7 +203,7 @@ const ROUTES = {
   quizLive:        function (r) { requireAdmin_(r.token); return quizLive_(r.sid); },
 
   // Evaluasi pelatihan
-  evalQuestions:      function (r) { requireAdmin_(r.token); return evalQuestionsAdmin_(); },
+  evalQuestions:      function (r) { return evalQuestionsAdmin_(requireAdmin_(r.token)); },
   saveEvalQuestion:   function (r) { requireRole_(requireAdmin_(r.token), ROLE_ADMIN); return saveEvalQuestion_(r.question); },
   deleteEvalQuestion: function (r) { requireRole_(requireAdmin_(r.token), ROLE_ADMIN); return deleteEvalQuestion_(r.id); },
   setEvalOpen:        function (r) { requireTraining_(requireAdmin_(r.token), r.trainingId); return setEvalOpen_(r.trainingId, r.open); },
@@ -707,12 +707,16 @@ function dashboard_(date, sess) {
   const allAtt = attendance_(null).rows;
   const daysPresent = {};
   allAtt.forEach(function (a) { if (a.checkIn) daysPresent[a.pid] = (daysPresent[a.pid] || 0) + 1; });
-  let folderUrl = cache_().get('ss:drive') || '';
-  if (!folderUrl) {
-    try { folderUrl = rootFolder_().getUrl(); cache_().put('ss:drive', folderUrl, 21600); } catch (err) { folderUrl = ''; }
+  // Link Google Sheet dan folder Drive hanya untuk Admin.
+  let folderUrl = '', sheetUrl = '';
+  if (isAdmin_(sess)) {
+    folderUrl = cache_().get('ss:drive') || '';
+    if (!folderUrl) {
+      try { folderUrl = rootFolder_().getUrl(); cache_().put('ss:drive', folderUrl, 21600); } catch (err) { folderUrl = ''; }
+    }
+    sheetUrl = cache_().get('ss:url');
+    if (!sheetUrl) { sheetUrl = ss_().getUrl(); cache_().put('ss:url', sheetUrl, 21600); }
   }
-  let sheetUrl = cache_().get('ss:url');
-  if (!sheetUrl) { sheetUrl = ss_().getUrl(); cache_().put('ss:url', sheetUrl, 21600); }
   return {
     me: { username: sess.u, name: sess.name, role: sess.role },
     today: today,
@@ -1610,8 +1614,11 @@ function quizBank_(sess) {
     sets[q.set].count++;
     if (!q.problems.length) sets[q.set].valid++;
   });
-  let sheetUrl = ss_().getUrl();
-  try { sheetUrl += '#gid=' + Q.table.sheet.getSheetId(); } catch (err) { /* tanpa gid */ }
+  let sheetUrl = '';
+  if (isAdmin_(sess)) {
+    sheetUrl = ss_().getUrl();
+    try { sheetUrl += '#gid=' + Q.table.sheet.getSheetId(); } catch (err) { /* tanpa gid */ }
+  }
   return {
     sets: order.map(function (n) { return sets[n]; }),
     questions: mine.map(adminQuestion_),
@@ -2528,11 +2535,14 @@ function publicEvalQuestion_(q) {
 
 /* ---------- Kuesioner (dashboard) ---------- */
 
-function evalQuestionsAdmin_() {
+function evalQuestionsAdmin_(sess) {
   ensureEvalIds_();
   const Q = evalQuestions_(true);
-  let sheetUrl = ss_().getUrl();
-  try { sheetUrl += '#gid=' + Q.table.sheet.getSheetId(); } catch (err) { /* tanpa gid */ }
+  let sheetUrl = '';
+  if (isAdmin_(sess)) {
+    sheetUrl = ss_().getUrl();
+    try { sheetUrl += '#gid=' + Q.table.sheet.getSheetId(); } catch (err) { /* tanpa gid */ }
+  }
   return { questions: Q.list.map(publicEvalQuestion_), types: EV_TYPES, scale: EV_SCALE, sheetUrl: sheetUrl };
 }
 
@@ -2751,7 +2761,7 @@ function certSettings_(sess) {
       id: id,
       name: pr.getProperty('CERT_TEMPLATE_NAME') || '',
       kind: pr.getProperty('CERT_TEMPLATE_KIND') || '',
-      url: templateUrl_(id, pr.getProperty('CERT_TEMPLATE_KIND')),
+      url: isAdmin_(sess) ? templateUrl_(id, pr.getProperty('CERT_TEMPLATE_KIND')) : '',
     } : null,
     format: format,
     next: certSeqPeek_(),

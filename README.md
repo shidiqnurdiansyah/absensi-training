@@ -168,6 +168,7 @@ Format nomor bawaan `{URUT}/SERT/{BULAN}/{TAHUN}`, misalnya `001/SERT/XII/2026`.
 ## Akun dan hak akses trainer
 
 - **Admin** bisa mengubah semua training, membuat training baru, mengelola akun, mengatur kuesioner evaluasi, template sertifikat, kode harian, dan ambil file dari folder Drive.
+- Link **Buka Google Sheet**, **Buka folder Drive**, dan **Edit di Google Sheet** hanya muncul untuk Admin; server juga tidak mengirim alamatnya ke akun trainer.
 - **Trainer** hanya bisa mengubah training yang ditugaskan kepadanya. Admin menugaskan trainer di menu **Training → Atur** (satu training boleh punya beberapa trainer); daftarnya tersimpan di kolom **Trainer** sheet Training sebagai username.
 - Training lain tetap bisa dibuka trainer dalam mode **lihat saja**: daftar hadir, materi, kuis, evaluasi, sertifikat, dan report terlihat, tapi tombol perubahannya disembunyikan dan server menolak perubahan.
 - **Materi umum** (semua training) boleh ditambah semua trainer, tapi hanya bisa diubah atau dihapus oleh pengunggahnya (kolom **Oleh** di sheet Materi) dan Admin.

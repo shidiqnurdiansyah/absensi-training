@@ -120,6 +120,9 @@
     me = null;
     report = null;
     photoCache = {};
+    $('n-akun').textContent = '';
+    $('sheet-link').hidden = true;
+    $('drive-link').hidden = true;
     $('password').value = '';
     ($('username').value ? $('password') : $('username')).focus();
   }
@@ -318,8 +321,12 @@
     $('bar-date').textContent = data.todayLabel + (isToday ? '' : '. Menampilkan data ' + data.dateLabel + '.');
     $('f-date').value = data.date;
     $('f-date').max = data.today;
-    $('sheet-link').href = data.sheetUrl;
-    if (data.driveFolderUrl) $('drive-link').href = data.driveFolderUrl;
+    // Link Google Sheet dan folder Drive hanya untuk Admin (server juga tidak mengirimnya ke trainer).
+    var sheetUrl = isAdmin() && App.safeUrl(data.sheetUrl), driveUrl = isAdmin() && App.safeUrl(data.driveFolderUrl);
+    $('sheet-link').hidden = !sheetUrl;
+    $('drive-link').hidden = !driveUrl;
+    if (sheetUrl) $('sheet-link').href = sheetUrl; else $('sheet-link').removeAttribute('href');
+    if (driveUrl) $('drive-link').href = driveUrl; else $('drive-link').removeAttribute('href');
 
     renderTrainingSelect();
     var att = attendanceMap();
@@ -1398,7 +1405,7 @@
     var isAdmin = me.role === 'Admin';
     $('acc-add-card').hidden = !isAdmin;
     $('acc-table').hidden = !isAdmin;
-    if (!isAdmin) return;
+    if (!isAdmin) { $('n-akun').textContent = ''; return; }
     try {
       var list = await call('accounts');
       $('n-akun').textContent = String(list.length);
