@@ -105,11 +105,13 @@
       el('div', null, [el('dt', { text: 'Rata-rata (1–5)' }), el('dd', { text: r ? f2(r.overall) : '–' })]),
       el('div', null, [el('dt', { text: 'Belum mengisi' }), el('dd', { text: r ? String(r.pending.length) : '–' })])
     ]));
-    var btn = el('button', {
-      type: 'button', className: 'btn ' + (open ? 'btn-ghost btn-danger-text' : 'btn-primary'), id: 'ev-toggle',
-      text: open ? 'Tutup evaluasi' : 'Buka evaluasi', on: { click: function () { toggle(t, !open, this); } }
-    });
-    box.appendChild(el('div', { className: 'qz-actions' }, [btn]));
+    if (A.canEdit(t.id)) {
+      var btn = el('button', {
+        type: 'button', className: 'btn ' + (open ? 'btn-ghost btn-danger-text' : 'btn-primary'), id: 'ev-toggle',
+        text: open ? 'Tutup evaluasi' : 'Buka evaluasi', on: { click: function () { toggle(t, !open, this); } }
+      });
+      box.appendChild(el('div', { className: 'qz-actions' }, [btn]));
+    }
     if (r && r.pending.length) {
       var names = r.pending.slice(0, 12).map(function (p) { return p.name; });
       box.appendChild(el('p', { className: 'hint', text: 'Belum mengisi: ' + names.join(', ') + (r.pending.length > 12 ? ', dan ' + (r.pending.length - 12) + ' lainnya' : '') + '.' }));
@@ -211,6 +213,10 @@
     var active = questions.questions.filter(function (q) { return q.active; }).length;
     $('evq-note').textContent = questions.questions.length + ' pertanyaan, ' + active + ' tampil ke peserta';
     if (questions.sheetUrl) $('evq-sheet').href = questions.sheetUrl;
+    var admin = A.isAdmin();
+    $('evq-sheet').hidden = !admin;
+    $('evq-new').hidden = !admin;
+    $('evq-ro').hidden = admin;
     var dl = $('eve-sections');
     dl.textContent = '';
     var seen = {};
@@ -224,9 +230,9 @@
       list.appendChild(el('li', { className: 'q-item' + (q.active ? '' : ' is-off') }, [
         el('span', { className: 'q-no', text: String(q.no || i + 1) }),
         body,
-        el('div', { className: 'q-actions' }, [
+        el('div', { className: 'q-actions' }, admin ? [
           el('button', { type: 'button', className: 'btn btn-ghost btn-small', text: 'Edit', 'aria-label': 'Edit pertanyaan ' + (q.no || i + 1), on: { click: function () { openEditor(q); } } })
-        ])
+        ] : [])
       ]));
     });
   }

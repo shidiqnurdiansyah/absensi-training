@@ -824,7 +824,10 @@ body.pq-open { overflow: hidden; }
 .pq-options.is-in .pq-opt:nth-child(3) { animation-delay: .1s; }
 .pq-options.is-in .pq-opt:nth-child(4) { animation-delay: .15s; }
 .pq-options.is-in .pq-opt:nth-child(5) { animation-delay: .2s; }
-.pq-submit { margin-top: 2px; }
+.pq-options.has-pick:not(.is-locked) .pq-opt:not(.is-picked) { opacity: .62; }
+.pq-opt.is-picked { transform: scale(1.015); }
+.pq-submit { margin-top: 2px; position: sticky; bottom: 12px; z-index: 2; box-shadow: 0 10px 24px rgba(2,8,20,.45); }
+.pq-submit:disabled { opacity: 1; background: #243B5C; border-color: #243B5C; color: #9DB2CB; box-shadow: none; }
 .pq-play .notice-error { background: rgba(229,83,61,.13); border-color: #F08A75; color: #FFD2C8; }
 .pq-play .btn-ghost { color: #FFFFFF; border-color: rgba(157,178,203,.4); background: rgba(255,255,255,.04); }
 
@@ -1213,6 +1216,24 @@ body.pq-open { overflow: hidden; }
 .ev-qcard-title { font: 700 20px var(--font-cond); }
 .ev-qcard[open] { gap: 12px; }
 
+.ro-banner {
+  display: flex; gap: 12px; align-items: flex-start; margin-bottom: 16px; padding: 12px 16px; border-radius: 10px;
+  background: #FFF7EA; border: 1px solid #EBC27F; color: #4A3105; font-size: 14.5px; line-height: 1.45;
+}
+.ro-banner .led { margin-top: 4px; background: var(--led-out); box-shadow: 0 0 0 3px rgba(242,169,59,.25); }
+.ro-banner b { color: #3A2500; }
+.pill.is-mine { margin-left: 8px; background: #E3F6EC; color: #17603A; vertical-align: 2px; }
+.trainer-cell { white-space: normal; }
+.trainer-cell span { margin-right: 8px; }
+tr.is-ro-row td { color: var(--ink-2); }
+.tp-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.tp-list li { padding: 8px 10px; border-radius: 8px; background: #F4F7FB; }
+.tp-list .check { align-items: center; }
+.tp-list .check span { display: inline; }
+.qz-owner { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.qz-owner label { font-weight: 600; color: var(--ink-2); }
+.qz-owner select { min-height: 34px; padding: 4px 10px; font-size: 14px; width: auto; }
+
 /* Sertifikat */
 .cert-card.is-empty { border-style: dashed; border-color: #AFC0D4; background: #FBFCFE; }
 .cert-src { font-size: 14.5px; color: var(--ink-2); overflow-wrap: anywhere; }
@@ -1298,7 +1319,7 @@ body.pq-open { overflow: hidden; }
 @media print {
   @page { size: A4; margin: 14mm; }
   body { background: #FFFFFF; }
-  .rail, .topbar, .no-print, .toast, .scrim, .drawer, .projector, .qp, #login { display: none !important; }
+  .rail, .topbar, .no-print, .toast, .scrim, .drawer, .projector, .qp, #login, .ro-banner { display: none !important; }
   .shell { display: block; }
   .content { padding: 0; max-width: none; }
   .content .view { display: block; }

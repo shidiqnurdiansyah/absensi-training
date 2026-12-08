@@ -18,7 +18,7 @@
  */
 
 const TZ = 'Asia/Jakarta';
-const API_VERSION = 6;
+const API_VERSION = 7;
 const MAX_PHOTO_MB = 4;
 const MAX_UPLOAD_MB = 20;
 const SESSION_SECONDS = 6 * 60 * 60;
@@ -47,7 +47,7 @@ const KATEGORI = ['Materi', 'Modul lab', 'Tugas', 'Referensi', 'Foto kegiatan', 
 const FOTO = 'Foto kegiatan';
 
 // Kolom yang ditambahkan di versi baru: dibuat otomatis di sheet lama.
-const OPTIONAL_HEADERS = { Training: ['Status', 'Catatan', 'Link Report', 'Evaluasi'] };
+const OPTIONAL_HEADERS = { Training: ['Status', 'Catatan', 'Link Report', 'Evaluasi', 'Trainer'], Materi: ['Oleh'], Soal: ['Pemilik'] };
 
 const STATUS_BERJALAN = 'Berjalan';
 const STATUS_SELESAI = 'Selesai';
@@ -60,6 +60,7 @@ const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', '
 const BY_PARTICIPANT = 'Peserta (QR)';
 const BY_TRAINER = 'Trainer';
 const SESSION_EXPIRED = 'Sesi admin berakhir. Masuk lagi dengan username dan password.';
+const NOT_YOURS = 'Kamu hanya bisa melihat training ini. Perubahan dilakukan trainer yang ditugaskan atau Admin.';
 const DRIVE_ROOT_NAME = 'Absensi Training - File Training'; // nama lama, diganti saat dirapikan
 const HOME_FOLDER_NAME = 'Absensi Training';
 const FILES_FOLDER_NAME = 'File Training';
@@ -161,17 +162,18 @@ const ROUTES = {
   adminLogin:  function (r) { return adminLogin_(r.username, r.password); },
   adminLogout: function (r) { return adminLogout_(r.token); },
   dashboard:   function (r) { return dashboard_(r.date, requireAdmin_(r.token)); },
-  addTraining: function (r) { requireAdmin_(r.token); return addTraining_(r.form); },
-  setTrainingActive: function (r) { requireAdmin_(r.token); return setTrainingStatus_(r.id, r.active ? STATUS_BERJALAN : STATUS_SELESAI); },
-  setTrainingStatus: function (r) { requireAdmin_(r.token); return setTrainingStatus_(r.id, r.status); },
-  saveTrainingNotes: function (r) { requireAdmin_(r.token); return saveTrainingNotes_(r.id, r.notes); },
-  setRequireCode:    function (r) { requireAdmin_(r.token); return setRequireCode_(r.on); },
+  addTraining: function (r) { requireRole_(requireAdmin_(r.token), ROLE_ADMIN); return addTraining_(r.form); },
+  setTrainingTrainers: function (r) { requireRole_(requireAdmin_(r.token), ROLE_ADMIN); return setTrainingTrainers_(r.id, r.trainers); },
+  setTrainingActive: function (r) { requireTraining_(requireAdmin_(r.token), r.id); return setTrainingStatus_(r.id, r.active ? STATUS_BERJALAN : STATUS_SELESAI); },
+  setTrainingStatus: function (r) { requireTraining_(requireAdmin_(r.token), r.id); return setTrainingStatus_(r.id, r.status); },
+  saveTrainingNotes: function (r) { requireTraining_(requireAdmin_(r.token), r.id); return saveTrainingNotes_(r.id, r.notes); },
+  setRequireCode:    function (r) { requireRole_(requireAdmin_(r.token), ROLE_ADMIN); return setRequireCode_(r.on); },
   mark:        function (r) { return adminMark_(r.pid, r.type, requireAdmin_(r.token)); },
-  upload:      function (r) { requireAdmin_(r.token); return upload_(r); },
-  addLink:     function (r) { requireAdmin_(r.token); return addLink_(r); },
-  setMaterialVisible: function (r) { requireAdmin_(r.token); return setMaterialVisible_(r.id, r.visible); },
-  deleteMaterial:     function (r) { requireAdmin_(r.token); return deleteMaterial_(r.id); },
-  syncDrive:   function (r) { requireAdmin_(r.token); return syncDrive_(); },
+  upload:      function (r) { return upload_(r, requireAdmin_(r.token)); },
+  addLink:     function (r) { return addLink_(r, requireAdmin_(r.token)); },
+  setMaterialVisible: function (r) { return setMaterialVisible_(r.id, r.visible, requireAdmin_(r.token)); },
+  deleteMaterial:     function (r) { return deleteMaterial_(r.id, requireAdmin_(r.token)); },
+  syncDrive:   function (r) { requireRole_(requireAdmin_(r.token), ROLE_ADMIN); return syncDrive_(); },
   report:      function (r) { requireAdmin_(r.token); return report_(r.trainingId); },
   photo:       function (r) { requireAdmin_(r.token); return photo_(r.id); },
   reportDoc:   function (r) { return reportDoc_(r.trainingId, requireAdmin_(r.token)); },
@@ -184,26 +186,27 @@ const ROUTES = {
   changeMyPassword: function (r) { return changeMyPassword_(requireAdmin_(r.token), r.oldPassword, r.newPassword); },
 
   // Kuis: bank soal dan sesi live
-  quizBank:        function (r) { requireAdmin_(r.token); return quizBank_(); },
-  saveQuestion:    function (r) { requireAdmin_(r.token); return saveQuestion_(r.question); },
-  deleteQuestion:  function (r) { requireAdmin_(r.token); return deleteQuestion_(r.id); },
-  importQuestions: function (r) { requireAdmin_(r.token); return importQuestions_(r.set, r.questions); },
-  renameSet:       function (r) { requireAdmin_(r.token); return renameSet_(r.from, r.to); },
-  deleteSet:       function (r) { requireAdmin_(r.token); return deleteSet_(r.set); },
+  quizBank:        function (r) { return quizBank_(requireAdmin_(r.token)); },
+  saveQuestion:    function (r) { return saveQuestion_(r.question, requireAdmin_(r.token)); },
+  deleteQuestion:  function (r) { return deleteQuestion_(r.id, requireAdmin_(r.token)); },
+  importQuestions: function (r) { return importQuestions_(r.set, r.questions, requireAdmin_(r.token)); },
+  renameSet:       function (r) { return renameSet_(r.from, r.to, requireAdmin_(r.token)); },
+  deleteSet:       function (r) { return deleteSet_(r.set, requireAdmin_(r.token)); },
+  setSetOwner:     function (r) { requireRole_(requireAdmin_(r.token), ROLE_ADMIN); return setSetOwner_(r.set, r.owner); },
   quizUpload:      function (r) { requireAdmin_(r.token); return quizUpload_(r); },
-  quizAdminImage:  function (r) { requireAdmin_(r.token); return quizAdminImage_(r.id); },
+  quizAdminImage:  function (r) { return quizAdminImage_(r.id, requireAdmin_(r.token)); },
   quizSessions:    function (r) { requireAdmin_(r.token); return quizSessions_(r.trainingId); },
   openQuiz:        function (r) { return openQuiz_(r.form, requireAdmin_(r.token)); },
-  startQuiz:       function (r) { requireAdmin_(r.token); return startQuiz_(r.sid); },
-  endQuiz:         function (r) { requireAdmin_(r.token); return endQuiz_(r.sid); },
-  deleteQuiz:      function (r) { requireAdmin_(r.token); return deleteQuiz_(r.sid); },
+  startQuiz:       function (r) { requireQuizSession_(requireAdmin_(r.token), r.sid); return startQuiz_(r.sid); },
+  endQuiz:         function (r) { requireQuizSession_(requireAdmin_(r.token), r.sid); return endQuiz_(r.sid); },
+  deleteQuiz:      function (r) { requireQuizSession_(requireAdmin_(r.token), r.sid); return deleteQuiz_(r.sid); },
   quizLive:        function (r) { requireAdmin_(r.token); return quizLive_(r.sid); },
 
   // Evaluasi pelatihan
   evalQuestions:      function (r) { requireAdmin_(r.token); return evalQuestionsAdmin_(); },
-  saveEvalQuestion:   function (r) { requireAdmin_(r.token); return saveEvalQuestion_(r.question); },
-  deleteEvalQuestion: function (r) { requireAdmin_(r.token); return deleteEvalQuestion_(r.id); },
-  setEvalOpen:        function (r) { requireAdmin_(r.token); return setEvalOpen_(r.trainingId, r.open); },
+  saveEvalQuestion:   function (r) { requireRole_(requireAdmin_(r.token), ROLE_ADMIN); return saveEvalQuestion_(r.question); },
+  deleteEvalQuestion: function (r) { requireRole_(requireAdmin_(r.token), ROLE_ADMIN); return deleteEvalQuestion_(r.id); },
+  setEvalOpen:        function (r) { requireTraining_(requireAdmin_(r.token), r.trainingId); return setEvalOpen_(r.trainingId, r.open); },
   evalResults:        function (r) { requireAdmin_(r.token); return evalResults_(r.trainingId); },
 
   // Sertifikat
@@ -212,8 +215,8 @@ const ROUTES = {
   saveCertSettings: function (r) { return saveCertSettings_(r.template, r.format, requireRole_(requireAdmin_(r.token), ROLE_ADMIN)); },
   certPreview:      function (r) { requireAdmin_(r.token); return certPreview_(r.trainingId); },
   certList:         function (r) { return certList_(r.trainingId, requireAdmin_(r.token)); },
-  certIssue:        function (r) { return certIssue_(r.trainingId, r.pids, requireAdmin_(r.token)); },
-  certRevoke:       function (r) { requireAdmin_(r.token); return certRevoke_(r.trainingId, r.pid); },
+  certIssue:        function (r) { const s = requireAdmin_(r.token); requireTraining_(s, r.trainingId); return certIssue_(r.trainingId, r.pids, s); },
+  certRevoke:       function (r) { requireTraining_(requireAdmin_(r.token), r.trainingId); return certRevoke_(r.trainingId, r.pid); },
   certFile:         function (r) { requireAdmin_(r.token); return certFileData_(r.trainingId, r.pid); },
 };
 
@@ -550,6 +553,40 @@ function requireRole_(sess, role) {
   return sess;
 }
 
+/* ---------- Hak akses per training ----------
+ * Admin boleh semua. Trainer boleh mengubah training yang mencantumkan username-nya
+ * di kolom Trainer (sheet Training); training lain hanya bisa dilihat. */
+
+function isAdmin_(sess) { return !!sess && sess.role === ROLE_ADMIN; }
+
+function canTrain_(sess, t) { return isAdmin_(sess) || (!!sess && !!t && t.trainers.indexOf(sess.u) > -1); }
+
+function requireTraining_(sess, trainingId) {
+  const t = trainingMap_()[clean_(trainingId, 40)];
+  if (!t) fail_('Training tidak ditemukan. Muat ulang dashboard.');
+  if (!canTrain_(sess, t)) fail_(NOT_YOURS);
+  return t;
+}
+
+function requireQuizSession_(sess, sid) {
+  const s = sessionById_(sid);
+  if (!canTrain_(sess, trainingMap_()[s.trainingId])) fail_(NOT_YOURS);
+  return s;
+}
+
+/** Materi training ikut hak training-nya; materi umum hanya bisa diubah pengunggahnya (dan Admin). */
+function canEditMaterial_(sess, m) {
+  if (isAdmin_(sess)) return true;
+  if (m.trainingId) return canTrain_(sess, trainingMap_()[m.trainingId]);
+  return !!m.by && m.by === sess.u;
+}
+
+function parseTrainers_(v) {
+  const out = [];
+  String(v || '').toLowerCase().split(/[\s,;]+/).forEach(function (u) { if (validUsername_(u) && out.indexOf(u) < 0) out.push(u); });
+  return out;
+}
+
 
 /* =================================================================
  * Akun trainer (disimpan di Script Properties, bukan di sheet)
@@ -587,7 +624,14 @@ function publicAccount_(a) { return { username: a.u, name: a.name, role: a.role,
 function normUsername_(u) { return String(u || '').trim().toLowerCase(); }
 function validUsername_(u) { return /^[a-z0-9._-]{3,30}$/.test(u); }
 
-function listAccounts_() { return accounts_().map(publicAccount_); }
+function listAccounts_() {
+  const ts = trainings_();
+  return accounts_().map(function (a) {
+    const o = publicAccount_(a);
+    o.trainings = ts.filter(function (t) { return t.trainers.indexOf(a.u) > -1; }).map(function (t) { return { id: t.id, name: t.name, status: t.status }; });
+    return o;
+  });
+}
 
 function addAccount_(f) {
   f = f || {};
@@ -629,6 +673,12 @@ function deleteAccount_(username, sess) {
     const rest = list.filter(function (x) { return x.u !== u; });
     if (!rest.some(function (x) { return x.role === ROLE_ADMIN; })) fail_('Harus ada minimal satu akun Admin.');
     saveAccounts_(rest);
+    // Lepas akun ini dari daftar trainer setiap training.
+    const table = readTable_(SHEET.TRAINING, true);
+    table.rows.forEach(function (r) {
+      const ts = parseTrainers_(r['Trainer']);
+      if (ts.indexOf(u) > -1) setCell_(table, r._row, 'Trainer', ts.filter(function (x) { return x !== u; }).join(', '));
+    });
     return { username: u };
   });
 }
@@ -678,8 +728,12 @@ function dashboard_(date, sess) {
     serverTime: Utilities.formatDate(new Date(), TZ, 'HH:mm'),
     quizzes: liveSessions_(),
     trainings: trainings_().map(function (t) {
-      return { id: t.id, name: t.name, start: t.start, end: t.end, active: t.active, status: t.status, reportUrl: t.reportUrl, evalOpen: t.evalOpen };
+      return {
+        id: t.id, name: t.name, start: t.start, end: t.end, active: t.active, status: t.status, reportUrl: t.reportUrl,
+        evalOpen: t.evalOpen, trainers: t.trainers, canEdit: canTrain_(sess, t),
+      };
     }),
+    staff: accounts_().map(function (a) { return { username: a.u, name: a.name, role: a.role }; }),
     participants: participants_().map(function (p) {
       const t = tmap[p.trainingId];
       return {
@@ -694,6 +748,7 @@ function dashboard_(date, sess) {
     materials: materials_().map(function (m) {
       const copy = {};
       Object.keys(m).forEach(function (k) { if (k !== '_row') copy[k] = m[k]; });
+      copy.canEdit = canEditMaterial_(sess, m);
       return copy;
     }).reverse(),
   };
@@ -714,9 +769,37 @@ function addTraining_(form) {
     let n = table.rows.length + 1;
     let id;
     do { id = 'TR' + String(n).padStart(3, '0'); n++; } while (ids.indexOf(id) > -1);
-    const row = appendRow_(table, { 'ID Training': id, 'Nama Training': name, 'Tanggal Mulai': start, 'Tanggal Selesai': end, 'Aktif': true, 'Status': STATUS_BERJALAN });
+    const trainers = validTrainers_(form.trainers);
+    const row = appendRow_(table, {
+      'ID Training': id, 'Nama Training': name, 'Tanggal Mulai': start, 'Tanggal Selesai': end, 'Aktif': true,
+      'Status': STATUS_BERJALAN, 'Trainer': trainers.join(', '),
+    });
     table.sheet.getRange(row, table.col['Aktif'] + 1).insertCheckboxes().setValue(true);
-    return { id: id, name: name, start: start, end: end, active: true, status: STATUS_BERJALAN };
+    return { id: id, name: name, start: start, end: end, active: true, status: STATUS_BERJALAN, trainers: trainers };
+  });
+}
+
+/** Hanya username akun yang ada; Admin tidak perlu dicantumkan karena selalu boleh. */
+function validTrainers_(list) {
+  const known = {};
+  accounts_().forEach(function (a) { known[a.u] = a; });
+  const out = [];
+  (Array.isArray(list) ? list : parseTrainers_(list)).forEach(function (u) {
+    u = normUsername_(u);
+    if (!known[u]) fail_('Akun "' + u + '" tidak ditemukan. Muat ulang dashboard.');
+    if (out.indexOf(u) < 0) out.push(u);
+  });
+  return out;
+}
+
+function setTrainingTrainers_(id, list) {
+  const trainers = validTrainers_(list);
+  return withLock_(function () {
+    const table = readTable_(SHEET.TRAINING, true);
+    const row = table.rows.filter(function (r) { return str_(r['ID Training']) === String(id); })[0];
+    if (!row) fail_('Training tidak ditemukan. Muat ulang dashboard.');
+    setCell_(table, row._row, 'Trainer', trainers.join(', '));
+    return { id: String(id), trainers: trainers };
   });
 }
 
@@ -754,7 +837,9 @@ function adminMark_(pid, type, sess) {
   return withLock_(function () {
     const p = participantById_(pid);
     if (!p) fail_('Peserta tidak ditemukan. Muat ulang dashboard.');
-    const t = trainingMap_()[p.trainingId] || { id: p.trainingId, name: p.trainingName };
+    const known = trainingMap_()[p.trainingId];
+    if (!isAdmin_(sess) && !canTrain_(sess, known)) fail_(NOT_YOURS);
+    const t = known || { id: p.trainingId, name: p.trainingName };
     return mark_(p, t, today_(), type, BY_TRAINER + ': ' + sess.u);
   });
 }
@@ -764,8 +849,8 @@ function adminMark_(pid, type, sess) {
  * Admin: materi dan file
  * ================================================================= */
 
-function upload_(r) {
-  const meta = materialMeta_(r);
+function upload_(r, sess) {
+  const meta = materialMeta_(r, sess);
   const name = clean_(r.fileName, 200) || 'file';
   const mime = clean_(r.mimeType, 120) || 'application/octet-stream';
   const data = String(r.data || '').replace(/^data:[^,]*,/, '');
@@ -786,8 +871,8 @@ function upload_(r) {
   return { material: m, warning: warning };
 }
 
-function addLink_(r) {
-  const meta = materialMeta_(r);
+function addLink_(r, sess) {
+  const meta = materialMeta_(r, sess);
   const url = clean_(r.url, 1000);
   if (!/^https?:\/\/[^\s]+\.[^\s]+/i.test(url)) fail_('Link belum benar. Salin link lengkap yang diawali https://');
   if (!meta.title) fail_('Isi judul untuk link ini.');
@@ -798,11 +883,12 @@ function addLink_(r) {
   };
 }
 
-function setMaterialVisible_(id, visible) {
+function setMaterialVisible_(id, visible, sess) {
   return withLock_(function () {
     const table = readTable_(SHEET.MATERI);
     const row = table.rows.filter(function (r) { return str_(r['ID Materi']) === String(id); })[0];
     if (!row) fail_('Materi tidak ditemukan. Muat ulang dashboard.');
+    requireMaterial_(sess, row);
     const driveId = str_(row['ID File Drive']);
     if (driveId) {
       let file;
@@ -814,11 +900,12 @@ function setMaterialVisible_(id, visible) {
   });
 }
 
-function deleteMaterial_(id) {
+function deleteMaterial_(id, sess) {
   return withLock_(function () {
     const table = readTable_(SHEET.MATERI);
     const row = table.rows.filter(function (r) { return str_(r['ID Materi']) === String(id); })[0];
     if (!row) fail_('Materi tidak ditemukan. Muat ulang dashboard.');
+    requireMaterial_(sess, row);
     const driveId = str_(row['ID File Drive']);
     let trashed = false;
     if (driveId) {
@@ -866,9 +953,17 @@ function syncDrive_() {
   });
 }
 
-function materialMeta_(r) {
+function requireMaterial_(sess, row) {
+  const m = { trainingId: str_(row['ID Training']), by: str_(row['Oleh']).toLowerCase() };
+  if (!canEditMaterial_(sess, m)) {
+    fail_(m.trainingId ? NOT_YOURS : 'Materi umum ini diunggah orang lain. Hanya pengunggahnya atau Admin yang bisa mengubahnya.');
+  }
+}
+
+function materialMeta_(r, sess) {
   const trainingId = clean_(r.trainingId, 40);
   if (trainingId && !trainingMap_()[trainingId]) fail_('Training untuk materi ini tidak ditemukan. Muat ulang dashboard.');
+  if (trainingId && sess && !canTrain_(sess, trainingMap_()[trainingId])) fail_(NOT_YOURS);
   let category = clean_(r.category, 40);
   if (KATEGORI.indexOf(category) < 0) category = KATEGORI[0];
   const fallbackTitle = clean_(r.fileName, 200).replace(/\.[^.]+$/, '');
@@ -878,6 +973,7 @@ function materialMeta_(r) {
     category: category,
     description: clean_(r.description, 300),
     visible: !!r.visible && category !== 'Dokumen internal',
+    by: sess ? sess.u : '',
   };
 }
 
@@ -889,7 +985,7 @@ function addMaterialRow_(meta, f) {
     'ID Materi': id, 'Waktu Upload': uploadedAt, 'ID Training': meta.trainingId, 'Judul': meta.title,
     'Kategori': meta.category, 'Keterangan': meta.description, 'Jenis': f.kind, 'Nama File': f.fileName,
     'Tipe File': f.mimeType, 'Ukuran (byte)': f.size, 'ID File Drive': f.driveId, 'Link': f.link,
-    'Bisa Diunduh Peserta': !!meta.visible,
+    'Bisa Diunduh Peserta': !!meta.visible, 'Oleh': meta.by || '',
   });
   table.sheet.getRange(row, table.col['Bisa Diunduh Peserta'] + 1).insertCheckboxes().setValue(!!meta.visible);
   return materialFromValues_(id, uploadedAt, meta, f);
@@ -903,7 +999,7 @@ function materials_() {
       str_(r['Waktu Upload'], t.tz, 'yyyy-MM-dd HH:mm'),
       {
         trainingId: str_(r['ID Training']), title: str_(r['Judul']), category: str_(r['Kategori']) || KATEGORI[0],
-        description: str_(r['Keterangan']), visible: bool_(r['Bisa Diunduh Peserta']),
+        description: str_(r['Keterangan']), visible: bool_(r['Bisa Diunduh Peserta']), by: str_(r['Oleh']).toLowerCase(),
       },
       {
         kind: str_(r['Jenis']) || 'File', fileName: str_(r['Nama File']), mimeType: str_(r['Tipe File']),
@@ -925,6 +1021,7 @@ function materialFromValues_(id, uploadedAt, meta, f, rowNum) {
     category: meta.category,
     description: meta.description,
     visible: !!meta.visible,
+    by: meta.by || '',
     kind: f.kind,
     fileName: f.fileName,
     mimeType: f.mimeType,
@@ -1088,6 +1185,7 @@ function photo_(id) {
 
 /** Membuat report sebagai Google Docs di folder training, lalu menyimpan link-nya di sheet Training. */
 function reportDoc_(trainingId, sess) {
+  requireTraining_(sess, trainingId);
   const r = report_(trainingId);
   const t = r.training;
   const doc = DocumentApp.create('Report Training - ' + t.name + ' - ' + r.generatedAt.slice(0, 10));
@@ -1413,9 +1511,53 @@ function questionFromRow_(r) {
     imageRef: imageRef_(str_(r['Gambar'])),
     time: time >= 5 ? Math.min(time, 600) : 0,
     explanation: cleanText_(str_(r['Pembahasan']), 1000),
+    owner: str_(r['Pemilik']).toLowerCase(),
     problems: problems,
     _row: r._row,
   };
+}
+
+/* ---------- Pemilik set soal ----------
+ * Setiap baris soal menyimpan username pemilik set-nya (kolom Pemilik). Trainer hanya
+ * melihat dan mengubah set miliknya; set tanpa pemilik hanya terlihat oleh Admin. */
+
+function setOwners_(list) {
+  const o = {};
+  list.forEach(function (q) {
+    if (!(q.set in o)) o[q.set] = q.owner || '';
+    else if (!o[q.set] && q.owner) o[q.set] = q.owner;
+  });
+  return o;
+}
+
+function canSet_(sess, owners, set) { return isAdmin_(sess) || (!!owners[set] && owners[set] === sess.u); }
+
+function requireSet_(sess, owners, set) {
+  if (!canSet_(sess, owners, set)) fail_('Set "' + set + '" milik trainer lain. Kamu hanya bisa memakai dan mengubah set buatanmu sendiri.');
+}
+
+/** Pemilik untuk baris baru di sebuah set: pemilik set yang sudah ada, atau pembuatnya kalau set baru. */
+function ownerFor_(sess, owners, set) { return set in owners ? owners[set] : sess.u; }
+
+function setSetOwner_(set, owner) {
+  set = clean_(set, 80);
+  const u = normUsername_(owner);
+  if (u && !accounts_().some(function (a) { return a.u === u; })) fail_('Akun "' + u + '" tidak ditemukan.');
+  return withLock_(function () {
+    const Q = questions_(true);
+    if (!Q.list.some(function (q) { return q.set === set; })) fail_('Set "' + set + '" tidak ditemukan.');
+    const sh = Q.table.sheet;
+    const n = sh.getLastRow() - 1;
+    const setCol = Q.table.col['Set'] + 1, ownCol = Q.table.col['Pemilik'] + 1;
+    const sets = sh.getRange(2, setCol, n, 1).getValues();
+    const own = sh.getRange(2, ownCol, n, 1).getValues().map(function (r, i) {
+      const v = str_(sets[i][0]);
+      return [v === set || (!v && set === NO_SET) ? cellValue_(u) : r[0]];
+    });
+    sh.getRange(2, ownCol, n, 1).setValues(own);
+    markDirty_(QZ.SOAL);
+    return { set: set, owner: u };
+  });
 }
 
 function questions_(fresh) {
@@ -1456,13 +1598,15 @@ function adminQuestion_(q) {
 
 /* ---------- Bank soal (dashboard) ---------- */
 
-function quizBank_() {
+function quizBank_(sess) {
   ensureQuestionIds_();
   const Q = questions_(true);
+  const owners = setOwners_(Q.list);
+  const mine = Q.list.filter(function (q) { return canSet_(sess, owners, q.set); });
   const sets = {};
   const order = [];
-  Q.list.forEach(function (q) {
-    if (!sets[q.set]) { sets[q.set] = { name: q.set, count: 0, valid: 0 }; order.push(q.set); }
+  mine.forEach(function (q) {
+    if (!sets[q.set]) { sets[q.set] = { name: q.set, count: 0, valid: 0, owner: owners[q.set] || '' }; order.push(q.set); }
     sets[q.set].count++;
     if (!q.problems.length) sets[q.set].valid++;
   });
@@ -1470,7 +1614,8 @@ function quizBank_() {
   try { sheetUrl += '#gid=' + Q.table.sheet.getSheetId(); } catch (err) { /* tanpa gid */ }
   return {
     sets: order.map(function (n) { return sets[n]; }),
-    questions: Q.list.map(adminQuestion_),
+    questions: mine.map(adminQuestion_),
+    canAssign: isAdmin_(sess),
     sheetUrl: sheetUrl,
     types: Q_TYPES,
     kinds: QUIZ_KINDS,
@@ -1530,40 +1675,46 @@ function nextNo_(list, set) {
   return max + 1;
 }
 
-function saveQuestion_(f) {
+function saveQuestion_(f, sess) {
   const v = validateQuestion_(f);
   const id = clean_(f && f.id, 40);
   return withLock_(function () {
     const Q = questions_();
+    const owners = setOwners_(Q.list);
+    if (v.set in owners) requireSet_(sess, owners, v.set);
     if (id) {
       const q = Q.list.filter(function (x) { return x.id === id; })[0];
       if (!q) fail_('Soal ini sudah tidak ada di sheet. Muat ulang bank soal.');
+      requireSet_(sess, owners, q.set);
       const cells = questionCells_(v);
+      cells['Pemilik'] = ownerFor_(sess, owners, v.set);
       if (!v.no) cells['No'] = q.no || nextNo_(Q.list, v.set);
       updateRow_(Q.table, q._row, cells);
       return { id: id };
     }
     const cells = questionCells_(v);
     cells['ID Soal'] = newId_('Q');
+    cells['Pemilik'] = ownerFor_(sess, owners, v.set);
     if (!v.no) cells['No'] = nextNo_(Q.list, v.set);
     appendRow_(Q.table, cells);
     return { id: cells['ID Soal'] };
   });
 }
 
-function deleteQuestion_(id) {
+function deleteQuestion_(id, sess) {
   id = clean_(id, 40);
   return withLock_(function () {
     const Q = questions_();
     const q = Q.list.filter(function (x) { return x.id === id; })[0];
     if (!q) fail_('Soal ini sudah tidak ada di sheet.');
+    requireSet_(sess, setOwners_(Q.list), q.set);
     Q.table.sheet.deleteRow(q._row);
     markDirty_(QZ.SOAL);
     return { id: id };
   });
 }
 
-function importQuestions_(set, items) {
+function importQuestions_(set, items, sess) {
   set = clean_(set, 80);
   if (!set) fail_('Isi nama set untuk soal yang ditempel.');
   if (!Array.isArray(items) || !items.length) fail_('Belum ada soal yang terbaca.');
@@ -1571,10 +1722,14 @@ function importQuestions_(set, items) {
   const checked = items.map(function (it, i) { return validateQuestion_(Object.assign({}, it, { set: set }), 'Soal ' + (i + 1)); });
   return withLock_(function () {
     const Q = questions_();
+    const owners = setOwners_(Q.list);
+    if (set in owners) requireSet_(sess, owners, set);
+    const owner = ownerFor_(sess, owners, set);
     let no = nextNo_(Q.list, set);
     const objs = checked.map(function (v) {
       const cells = questionCells_(v);
       cells['ID Soal'] = newId_('Q');
+      cells['Pemilik'] = owner;
       cells['No'] = no++;
       return cells;
     });
@@ -1583,13 +1738,14 @@ function importQuestions_(set, items) {
   });
 }
 
-function renameSet_(from, to) {
+function renameSet_(from, to, sess) {
   from = clean_(from, 80);
   to = clean_(to, 80);
   if (!to) fail_('Isi nama set yang baru.');
   if (from === to) return { set: to };
   return withLock_(function () {
     const Q = questions_();
+    requireSet_(sess, setOwners_(Q.list), from);
     if (Q.list.some(function (q) { return q.set === to; })) fail_('Set "' + to + '" sudah ada. Pakai nama lain.');
     const rows = Q.list.filter(function (q) { return q.set === from; });
     if (!rows.length) fail_('Set "' + from + '" tidak ditemukan.');
@@ -1606,10 +1762,13 @@ function renameSet_(from, to) {
   });
 }
 
-function deleteSet_(set) {
+function deleteSet_(set, sess) {
   set = clean_(set, 80);
   if (!set) fail_('Pilih set yang mau dihapus.');
-  return withLock_(function () { return { removed: deleteWhere_(QZ.SOAL, 'Set', set) }; });
+  return withLock_(function () {
+    requireSet_(sess, setOwners_(questions_(true).list), set);
+    return { removed: deleteWhere_(QZ.SOAL, 'Set', set) };
+  });
 }
 
 function quizImageFolder_() {
@@ -1641,9 +1800,11 @@ function imageData_(ref) {
   return { mimeType: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes()) };
 }
 
-function quizAdminImage_(id) {
-  const q = questions_().list.filter(function (x) { return x.id === clean_(id, 40); })[0];
+function quizAdminImage_(id, sess) {
+  const list = questions_().list;
+  const q = list.filter(function (x) { return x.id === clean_(id, 40); })[0];
   if (!q) fail_('Soal tidak ditemukan.');
+  requireSet_(sess, setOwners_(list), q.set);
   return imageData_(q.imageRef);
 }
 
@@ -1728,11 +1889,14 @@ function openQuiz_(f, sess) {
   f = f || {};
   const t = trainingMap_()[clean_(f.trainingId, 40)];
   if (!t) fail_('Pilih satu training di bagian atas dulu.');
+  if (!canTrain_(sess, t)) fail_(NOT_YOURS);
   if (!t.active) fail_('Training ini sudah selesai. Sesi kuis hanya bisa dibuka untuk training yang masih berjalan.');
   const kind = QUIZ_KINDS.indexOf(f.kind) > -1 ? f.kind : fail_('Pilih jenis kuis: Pre-test atau Post-test.');
   const set = clean_(f.set, 80);
   ensureQuestionIds_();
-  const valid = questions_(true).list.filter(function (q) { return q.set === set && !q.problems.length; });
+  const all = questions_(true).list;
+  if (all.some(function (q) { return q.set === set; })) requireSet_(sess, setOwners_(all), set);
+  const valid = all.filter(function (q) { return q.set === set && !q.problems.length; });
   if (!set || !valid.length) fail_('Set "' + set + '" belum punya soal yang lengkap. Periksa bank soal.');
   const time = Math.round(num_(f.time, QUIZ_DEFAULT_TIME));
   if (time < 5 || time > 600) fail_('Waktu per soal antara 5 dan 600 detik.');
@@ -2896,7 +3060,7 @@ function certList_(trainingId, sess) {
   });
   const settings = certSettings_(sess);
   return {
-    training: { id: t.id, name: t.name, evalOpen: t.evalOpen },
+    training: { id: t.id, name: t.name, evalOpen: t.evalOpen, canEdit: canTrain_(sess, t) },
     template: settings.template,
     canEdit: settings.canEdit,
     days: days.length,
@@ -3157,6 +3321,7 @@ function trainings_() {
       notes: str_(r['Catatan']),
       reportUrl: str_(r['Link Report']),
       evalOpen: str_(r['Evaluasi']) === EV_OPEN,
+      trainers: parseTrainers_(r['Trainer']),
     };
   }).filter(function (x) { return x.id && x.name; });
 }

@@ -105,13 +105,15 @@
     var rows = $('cert-rows');
     rows.textContent = '';
     var hasTpl = !!L.template;
+    var mine = L.training.canEdit !== false;
+    card.classList.toggle('is-ro', !mine);
     var dayText = function (r) { return L.days ? 'Hadir ' + r.present + ' dari ' + (L.elapsed || L.days) + ' hari' : r.present ? 'Hadir ' + r.present + ' hari' : 'Belum absen'; };
-    $('cert-list-note').textContent = L.rows.length
-      ? 'Centang peserta, lalu terbitkan. Membuat satu sertifikat butuh beberapa detik.'
-      : 'Belum ada peserta terdaftar di training ini.';
+    $('cert-list-note').textContent = !L.rows.length ? 'Belum ada peserta terdaftar di training ini.'
+      : mine ? 'Centang peserta, lalu terbitkan. Membuat satu sertifikat butuh beberapa detik.'
+      : 'Sertifikat training ini diterbitkan oleh trainer-nya. Kamu bisa melihat dan mengunduhnya.';
     L.rows.forEach(function (r) {
       var issued = issuedRow(r), failed = r.cert && r.cert.status === PROSES;
-      var box = el('input', { type: 'checkbox', 'aria-label': 'Pilih ' + r.name, disabled: busy || !hasTpl });
+      var box = el('input', { type: 'checkbox', 'aria-label': 'Pilih ' + r.name, disabled: busy || !hasTpl || !mine });
       box.checked = !!selected[r.pid];
       box.addEventListener('change', function () { if (this.checked) selected[r.pid] = true; else delete selected[r.pid]; updateBar(); li.classList.toggle('is-selected', this.checked); });
       var li = el('li', { className: 'cert-row' + (selected[r.pid] ? ' is-selected' : '') + (issued ? ' is-issued' : '') }, [
@@ -125,12 +127,14 @@
         ]),
         el('div', { className: 'cert-act' }, issued ? [
           el('button', { type: 'button', className: 'btn btn-ghost btn-small', text: 'Unduh', disabled: busy, on: { click: function () { downloadOne(r, this); } } }),
-          el('button', { type: 'button', className: 'btn btn-ghost btn-small btn-danger-text', text: 'Tarik', disabled: busy, on: { click: function () { revoke(r, this); } } })
+          mine ? el('button', { type: 'button', className: 'btn btn-ghost btn-small btn-danger-text', text: 'Tarik', disabled: busy, on: { click: function () { revoke(r, this); } } }) : null
         ] : [])
       ]);
       rows.appendChild(li);
     });
     $('cert-pick-new').disabled = busy || !hasTpl;
+    $('cert-pick-new').hidden = !mine;
+    document.querySelector('#cert-list .cert-bar').hidden = !mine;
     $('cert-reload').disabled = busy;
     updateBar();
   }

@@ -232,15 +232,17 @@
     var body = $('pq-question');
     body.textContent = '';
     body.appendChild(App.richText(q.text));
-    $('pq-pick').hidden = q.type !== MULTI;
-    $('pq-pick').textContent = 'Pilih ' + q.pick + ' jawaban yang benar, lalu tekan Kirim.';
+    $('pq-pick').hidden = false;
+    $('pq-pick').textContent = q.type === MULTI
+      ? 'Pilih ' + q.pick + ' jawaban yang benar, lalu tekan Kirim.'
+      : 'Pilih jawaban, lalu tekan Kirim. Sebelum dikirim, pilihan masih bisa diganti.';
     var opts = $('pq-options');
     opts.textContent = '';
     opts.className = 'pq-options' + (q.type === BS ? ' is-bs' : '');
     q.options.forEach(function (o, i) {
       var b = el('button', {
         type: 'button', className: 'pq-opt pq-c' + (q.type === BS ? (o.key === 'A' ? 'T' : 'F') : i),
-        'data-key': o.key, 'aria-pressed': q.type === MULTI ? 'false' : null,
+        'data-key': o.key, 'aria-pressed': 'false',
         on: { click: function () { choose(o.key, b); } }
       }, [
         el('span', { className: 'pq-letter', 'aria-hidden': 'true', text: q.type === BS ? (o.key === 'A' ? '✓' : '✕') : String.fromCharCode(65 + i) }),
@@ -248,9 +250,9 @@
       ]);
       opts.appendChild(b);
     });
-    $('pq-submit').hidden = q.type !== MULTI;
+    $('pq-submit').hidden = false;
     $('pq-submit').disabled = true;
-    $('pq-submit').textContent = 'Kirim jawaban';
+    $('pq-submit').textContent = q.type === MULTI ? 'Kirim jawaban' : 'Pilih jawaban dulu';
     App.setMsg($('pq-error'), '');
     $('pq-retry').hidden = true;
     if (motionOk) { opts.classList.remove('is-in'); void opts.offsetWidth; opts.classList.add('is-in'); }
@@ -297,7 +299,8 @@
       fill.style.transform = 'scaleX(' + (left / limit).toFixed(4) + ')';
       fill.classList.toggle('is-low', left < Math.min(5000, limit * 0.25));
       sec.textContent = String(Math.ceil(left / 1000));
-      if (left <= 0) { submit([], limit); return; }
+      // Waktu habis: pilihan yang belum sempat dikirim tetap ikut dinilai.
+      if (left <= 0) { submit(Q.selected.slice(), limit, true); return; }
       raf = requestAnimationFrame(frame);
     })(t0);
   }
@@ -314,8 +317,22 @@
       $('pq-submit').textContent = Q.selected.length ? 'Kirim jawaban (' + Q.selected.length + ' dipilih)' : 'Kirim jawaban';
       return;
     }
-    btn.classList.add('is-picked');
-    submit([key], performance.now() - Q.t0);
+    // Satu jawaban: ketukan hanya memilih, jawaban baru terkirim lewat tombol Kirim.
+    Array.prototype.forEach.call($('pq-options').children, function (b) {
+      var on = b === btn;
+      b.classList.toggle('is-picked', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    $('pq-options').classList.add('has-pick');
+    Q.selected = [key];
+    $('pq-submit').disabled = false;
+    $('pq-submit').textContent = 'Kirim jawaban ' + keyLetter(q, key);
+  }
+
+  function keyLetter(q, key) {
+    if (q.type === BS) return key === 'A' ? '(Benar)' : '(Salah)';
+    for (var i = 0; i < q.options.length; i++) if (q.options[i].key === key) return String.fromCharCode(65 + i);
+    return '';
   }
 
   $('pq-submit').addEventListener('click', function () {
@@ -323,7 +340,7 @@
     submit(Q.selected.slice(), performance.now() - Q.t0);
   });
 
-  async function submit(choice, ms) {
+  async function submit(choice, ms, timedOut) {
     var q = Q.questions[Q.index];
     Q.locked = true;
     Q.pending = { choice: choice, ms: ms };
@@ -331,7 +348,8 @@
     var opts = $('pq-options');
     opts.classList.add('is-locked');
     $('pq-submit').disabled = true;
-    if (!choice.length) {
+    $('pq-submit').textContent = timedOut ? (choice.length ? 'Waktu habis, pilihanmu dikirim…' : 'Waktu habis') : 'Mengirim…';
+    if (timedOut) {
       $('pq-sec').textContent = '0';
       $('pq-timefill').style.transform = 'scaleX(0)';
     }
@@ -445,7 +463,7 @@
     if (i < 0) i = 'abcde'.indexOf(String(ev.key).toLowerCase());
     var tiles = $('pq-options').children;
     if (i > -1 && tiles[i]) { ev.preventDefault(); choose(tiles[i].getAttribute('data-key'), tiles[i]); }
-    else if (ev.key === 'Enter' && q.type === MULTI && Q.selected.length) { ev.preventDefault(); $('pq-submit').click(); }
+    else if (ev.key === 'Enter' && Q.selected.length && document.activeElement !== $('pq-submit')) { ev.preventDefault(); $('pq-submit').click(); }
   });
 
   function fmt(n) { return String(Math.round(n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }

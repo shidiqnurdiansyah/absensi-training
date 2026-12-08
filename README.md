@@ -116,8 +116,10 @@ Menu **Kuis** menjalankan kuis live ala Quizizz. Peserta menjawab dari HP dengan
    Baris output CLI di pertanyaan (misalnya `R1# show ip route` atau kolom tabel) otomatis tampil dengan huruf monospace.
 2. **Buka sesi.** Pilih training di atas, jenis (Pre-test/Post-test), set soal, waktu per soal, lalu **Buka sesi**. Layar proyektor menampilkan QR dan nama peserta yang sudah gabung.
 3. **Peserta gabung** dari halaman peserta: kartu kuis muncul di tab Absen, lalu tekan **Gabung**.
-4. **Mulai kuis** dari layar proyektor. Selama kuis berjalan, proyektor menampilkan papan peringkat live. **Akhiri kuis** menampilkan podium dan analisis per soal (persen benar dan jawaban salah yang paling sering dipilih).
+4. **Mulai kuis** dari layar proyektor. Peserta mengetuk pilihan untuk memilih (masih bisa diganti), lalu menekan **Kirim jawaban**. Kalau waktu habis sebelum dikirim, pilihan terakhir tetap ikut dinilai. Selama kuis berjalan, proyektor menampilkan papan peringkat live. **Akhiri kuis** menampilkan podium dan analisis per soal (persen benar dan jawaban salah yang paling sering dipilih).
 5. Nilai (0–100) masuk ke sheet **Hasil Kuis**, dan Report training menampilkan perbandingan pre-test dan post-test per peserta.
+
+Set soal punya pemilik (kolom **Pemilik** di sheet Soal). Trainer hanya melihat, mengubah, dan memakai set buatannya sendiri; Admin melihat semua set dan bisa mengganti pemiliknya di bank soal. Set yang diketik langsung di sheet tanpa pemilik hanya terlihat oleh Admin.
 
 Kunci jawaban tidak pernah dikirim ke HP peserta sebelum mereka menjawab, dan penilaian dilakukan di server. Opsi **Tampilkan jawaban benar** mengatur apakah peserta melihat kunci dan pembahasan setelah menjawab.
 
@@ -163,6 +165,14 @@ Format nomor bawaan `{URUT}/SERT/{BULAN}/{TAHUN}`, misalnya `001/SERT/XII/2026`.
 
 > Sertifikat memakai izin Google Slides. Setelah memperbarui `Code.gs` ke versi yang punya fitur ini, jalankan sekali menu **Absensi Training → Setup awal** di Google Sheet dan setujui izin yang diminta, **sebelum** deploy versi baru. Tanpa itu, web app tidak bisa berjalan.
 
+## Akun dan hak akses trainer
+
+- **Admin** bisa mengubah semua training, membuat training baru, mengelola akun, mengatur kuesioner evaluasi, template sertifikat, kode harian, dan ambil file dari folder Drive.
+- **Trainer** hanya bisa mengubah training yang ditugaskan kepadanya. Admin menugaskan trainer di menu **Training → Atur** (satu training boleh punya beberapa trainer); daftarnya tersimpan di kolom **Trainer** sheet Training sebagai username.
+- Training lain tetap bisa dibuka trainer dalam mode **lihat saja**: daftar hadir, materi, kuis, evaluasi, sertifikat, dan report terlihat, tapi tombol perubahannya disembunyikan dan server menolak perubahan.
+- **Materi umum** (semua training) boleh ditambah semua trainer, tapi hanya bisa diubah atau dihapus oleh pengunggahnya (kolom **Oleh** di sheet Materi) dan Admin.
+- Akun trainer yang dihapus otomatis dilepas dari daftar trainer setiap training.
+
 ## Kecepatan dan cache
 
 Setiap permintaan ke Google Apps Script butuh sekitar 1 detik sebelum script mulai bekerja, dan membaca Google Sheet menambah 0,5–1 detik per sheet. Supaya halaman lebih cepat, isi sheet yang sering dibaca disimpan sementara di cache Apps Script:
@@ -180,5 +190,6 @@ Setelah mengedit `Code.gs` di Apps Script, pilih **Deploy → Manage deployments
 - Password admin disimpan sebagai hash di Script Properties. Sesi dashboard berlaku 6 jam sejak terakhir dipakai. Setelah 30 kali password salah, login dikunci 15 menit.
 - Kode kehadiran 4 angka berganti setiap hari. Kode ini mencegah titip absen dari luar kelas, dan bisa dimatikan di dashboard.
 - Semua isian peserta disimpan sebagai teks di Google Sheet, sehingga isian yang diawali `=` tidak dijalankan sebagai rumus.
+- Hak akses trainer diperiksa di server untuk setiap perubahan, bukan hanya disembunyikan di dashboard.
 - Setiap trainer bisa mengganti password sendiri di menu **Akun**. Admin bisa menambah, mereset, dan menghapus akun. Kalau lupa password Admin, gunakan menu **Absensi Training → Atur akun admin** di Google Sheet.
 - Data akun (hash password) disimpan di Script Properties, tidak terlihat di Google Sheet.

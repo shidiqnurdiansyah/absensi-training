@@ -181,6 +181,7 @@
     if (window.EvalAdmin) { if (name === 'evaluasi') EvalAdmin.show(); else if (prev === 'evaluasi') EvalAdmin.hide(); }
     $('view-title').textContent = VIEWS[name];
     $('date-control').hidden = !(name === 'kelas' || name === 'hadir');
+    if (data) renderReadOnly();
     closeRail();
     window.scrollTo(0, 0);
     if (data && name === 'report') loadReport();
@@ -263,13 +264,23 @@
   }
 
   function trainingById(id) { return data.trainings.filter(function (t) { return t.id === id; })[0] || null; }
+  function isAdmin() { return !!me && me.role === 'Admin'; }
+  /** Admin boleh semua; trainer hanya training yang menugaskannya (dari server: canEdit). */
+  function canEdit(id) { if (isAdmin()) return true; var t = id ? trainingById(id) : null; return !!(t && t.canEdit); }
+  function staffName(u) {
+    var a = (data.staff || []).filter(function (x) { return x.username === u; })[0];
+    return a ? a.name : u;
+  }
+  function trainerNames(t) { return (t.trainers || []).map(staffName).join(', '); }
   function participantById(id) { return data.participants.filter(function (p) { return p.id === id; })[0] || null; }
 
   function chooseTraining() {
     if (state.training === null) {
       var saved = App.local.get(KEY_TRAINING);
       var active = data.trainings.filter(function (t) { return t.active; });
+      var mine = active.filter(function (t) { return t.canEdit; });
       if (saved !== null && (saved === '' || trainingById(saved))) state.training = saved;
+      else if (!isAdmin() && mine.length === 1) state.training = mine[0].id;
       else state.training = active.length === 1 ? active[0].id : '';
     } else if (state.training && !trainingById(state.training)) {
       state.training = '';
@@ -299,9 +310,10 @@
   /* ---------- Render ---------- */
 
   function render() {
-    chooseTraining();
     me = data.me || me;
+    chooseTraining();
     renderMe();
+    renderReadOnly();
     var isToday = data.date === data.today;
     $('bar-date').textContent = data.todayLabel + (isToday ? '' : '. Menampilkan data ' + data.dateLabel + '.');
     $('f-date').value = data.date;
@@ -339,6 +351,25 @@
     if (window.EvalAdmin) EvalAdmin.onData();
   }
 
+  /** Training yang bukan miliknya tetap bisa dibuka trainer, tapi tombol perubahan disembunyikan. */
+  var RO_VIEWS = { kelas: 1, hadir: 1, materi: 1, kuis: 1, evaluasi: 1, report: 1 };
+  function renderReadOnly() {
+    var t = state.training ? trainingById(state.training) : null;
+    var ro = !!t && !canEdit(t.id);
+    $('app').classList.toggle('is-ro', ro);
+    var box = $('ro-banner');
+    box.hidden = !ro || !RO_VIEWS[state.view];
+    if (!ro) return;
+    var who = trainerNames(t);
+    box.textContent = '';
+    box.appendChild(el('span', { className: 'led', 'aria-hidden': 'true' }));
+    box.appendChild(el('p', null, [
+      el('b', { text: 'Lihat saja. ' }),
+      'Kamu bukan trainer di ' + t.name + (who ? ' (trainer: ' + who + ')' : '') + ', jadi tombol untuk mengubah data disembunyikan.'
+    ]));
+    $('require-code').disabled = !isAdmin();
+  }
+
   function renderRail(people, counts) {
     var present = counts.in + counts.out;
     $('n-kelas').textContent = present + '/' + people.length;
@@ -366,7 +397,16 @@
     sel.appendChild(el('option', { value: '', text: 'Semua training yang dibuka' }));
     var active = data.trainings.filter(function (t) { return t.active; });
     var closed = data.trainings.filter(function (t) { return !t.active; });
-    active.forEach(function (t) { sel.appendChild(el('option', { value: t.id, text: t.name })); });
+    if (isAdmin()) active.forEach(function (t) { sel.appendChild(el('option', { value: t.id, text: t.name })); });
+    else {
+      var groups = [['Training saya', active.filter(function (t) { return t.canEdit; })], ['Training lain, lihat saja', active.filter(function (t) { return !t.canEdit; })]];
+      groups.forEach(function (g) {
+        if (!g[1].length) return;
+        var og = el('optgroup', { label: g[0] });
+        g[1].forEach(function (t) { og.appendChild(el('option', { value: t.id, text: t.name })); });
+        sel.appendChild(og);
+      });
+    }
     if (closed.length) {
       var g = el('optgroup', { label: 'Sudah ditutup' });
       closed.forEach(function (t) { g.appendChild(el('option', { value: t.id, text: t.name })); });
@@ -422,7 +462,8 @@
       .filter(function (r) { return state.hadirFilter === 'all' || r.st === state.hadirFilter; })
       .filter(function (r) { return !q || (r.p.name + ' ' + r.p.office).toLowerCase().indexOf(q) > -1; });
 
-    $('hadir-note').textContent = isToday
+    var ro = state.training && !canEdit(state.training);
+    $('hadir-note').textContent = ro ? 'Absen manual hanya bisa dilakukan trainer training ini.' : isToday
       ? 'Peserta yang lupa absen bisa kamu check-in atau check-out manual dari sini.'
       : 'Menampilkan data ' + data.dateLabel + '. Absen manual hanya bisa untuk hari ini.';
     var body = $('hadir-body');
@@ -454,6 +495,7 @@
   function markActions(p, st, isToday) {
     var t = trainingById(p.trainingId);
     if (!isToday) return [el('span', { className: 'muted', text: '–' })];
+    if (!canEdit(p.trainingId)) return [el('span', { className: 'muted', text: 'Lihat saja' })];
     if (st === 'none' && t && t.active) return [markButton(p, 'in', 'Check-in')];
     if (st === 'in') return [markButton(p, 'out', 'Check-out')];
     if (st === 'out') return [el('span', { className: 'muted', text: 'Selesai' })];
@@ -591,8 +633,10 @@
   function renderTrainings() {
     var body = $('training-body');
     body.textContent = '';
+    $('add-training').hidden = !isAdmin();
+    $('training-note-trainer').hidden = isAdmin();
     if (!data.trainings.length) {
-      body.appendChild(el('tr', { className: 'empty-row' }, [el('td', { colspan: '6', text: 'Belum ada training. Tambahkan lewat form di atas.' })]));
+      body.appendChild(el('tr', { className: 'empty-row' }, [el('td', { colspan: '7', text: isAdmin() ? 'Belum ada training. Tambahkan lewat form di atas.' : 'Belum ada training.' })]));
       return;
     }
     var counts = {};
@@ -617,17 +661,72 @@
         } }
       }, [el('option', { value: 'Berjalan', text: 'Berjalan' }), el('option', { value: 'Selesai', text: 'Selesai' })]);
       sel.value = t.status || (t.active ? 'Berjalan' : 'Selesai');
-      body.appendChild(el('tr', null, [
+      var editable = canEdit(t.id);
+      var who = trainerNames(t);
+      var trainerCell = el('td', { className: 'trainer-cell' }, [
+        el('span', { className: who ? '' : 'muted', text: who || (isAdmin() ? 'Belum ada' : '–') }),
+        isAdmin() ? el('button', { type: 'button', className: 'btn btn-ghost btn-small', text: 'Atur', 'aria-label': 'Atur trainer ' + t.name,
+          on: { click: function () { openTrainerPicker(t, this); } } }) : null
+      ]);
+      body.appendChild(el('tr', { className: editable || isAdmin() ? '' : 'is-ro-row' }, [
         el('td', { className: 'muted', text: t.id }),
-        el('td', null, [el('strong', { text: t.name })]),
+        el('td', null, [el('strong', { text: t.name }), !isAdmin() && editable ? el('span', { className: 'pill is-mine', text: 'Training saya' }) : null]),
         el('td', { className: 'muted', text: period(t) }),
         el('td', { text: String(counts[t.id] || 0) }),
-        el('td', null, [sel]),
+        trainerCell,
+        el('td', null, [editable ? sel : el('span', { className: 'muted', text: t.status })]),
         el('td', null, [el('a', { className: 'btn btn-ghost btn-small', href: '#report', text: 'Lihat report', 'aria-label': 'Lihat report ' + t.name,
           on: { click: function () { pickTraining(t.id); } } })])
       ]));
     });
   }
+
+  /* Pilih trainer untuk satu training (Admin). */
+  var pickerFor = null, pickerFocus = null;
+  function openTrainerPicker(t, origin) {
+    pickerFor = t;
+    pickerFocus = origin;
+    $('tp-title').textContent = 'Trainer ' + t.name;
+    var list = $('tp-list');
+    list.textContent = '';
+    var trainers = (data.staff || []).filter(function (a) { return a.role !== 'Admin'; });
+    if (!trainers.length) list.appendChild(el('li', { className: 'muted', text: 'Belum ada akun Trainer. Tambahkan dulu di menu Akun.' }));
+    trainers.forEach(function (a) {
+      var cb = el('input', { type: 'checkbox', value: a.username });
+      cb.checked = (t.trainers || []).indexOf(a.username) > -1;
+      list.appendChild(el('li', null, [el('label', { className: 'check' }, [cb, el('span', null, [el('b', { text: a.name }), el('span', { className: 'muted', text: ' ' + a.username })])])]));
+    });
+    App.setMsg($('tp-error'), '');
+    $('tp-save').disabled = !trainers.length;
+    $('drawer-scrim').hidden = false;
+    $('trainer-picker').hidden = false;
+    requestAnimationFrame(function () { $('trainer-picker').classList.add('is-open'); });
+    var first = list.querySelector('input');
+    (first || $('tp-close')).focus();
+  }
+  function closeTrainerPicker() {
+    if ($('trainer-picker').hidden) return;
+    $('trainer-picker').classList.remove('is-open');
+    $('trainer-picker').hidden = true;
+    if ($('drawer').hidden) $('drawer-scrim').hidden = true;
+    pickerFor = null;
+    if (pickerFocus && document.body.contains(pickerFocus)) pickerFocus.focus();
+  }
+  $('tp-close').addEventListener('click', closeTrainerPicker);
+  $('drawer-scrim').addEventListener('click', closeTrainerPicker);
+  document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') closeTrainerPicker(); });
+  $('tp-save').addEventListener('click', async function () {
+    if (!pickerFor) return;
+    var picked = Array.prototype.filter.call($('tp-list').querySelectorAll('input'), function (x) { return x.checked; }).map(function (x) { return x.value; });
+    var b = this;
+    b.disabled = true;
+    try {
+      await call('setTrainingTrainers', { id: pickerFor.id, trainers: picked });
+      toast(picked.length ? 'Trainer ' + pickerFor.name + ': ' + picked.map(staffName).join(', ') + '.' : pickerFor.name + ' sekarang tanpa trainer; hanya Admin yang bisa mengubahnya.');
+      closeTrainerPicker();
+      await load(true);
+    } catch (e) { App.setMsg($('tp-error'), e.message); } finally { b.disabled = false; }
+  });
 
   function period(t) {
     if (t.start && t.end) return shortDate(t.start) + ' – ' + shortDate(t.end);
@@ -654,8 +753,9 @@
     var keep = sel.dataset.touched ? sel.value : (state.training || '');
     sel.textContent = '';
     sel.appendChild(el('option', { value: '', text: 'Umum (semua training)' }));
-    data.trainings.forEach(function (t) { sel.appendChild(el('option', { value: t.id, text: t.name + (t.active ? '' : ' (ditutup)') })); });
-    sel.value = trainingById(keep) ? keep : '';
+    data.trainings.forEach(function (t) { if (canEdit(t.id)) sel.appendChild(el('option', { value: t.id, text: t.name + (t.active ? '' : ' (ditutup)') })); });
+    sel.value = trainingById(keep) && canEdit(keep) ? keep : '';
+    $('sync-drive').hidden = !isAdmin();
     var cat = $('u-category');
     if (!cat.options.length) data.categories.forEach(function (c) { cat.appendChild(el('option', { value: c, text: c })); });
     $('u-limit').textContent = 'Maksimal ' + data.maxUploadMb + ' MB per file. Bisa beberapa file sekaligus.';
@@ -694,6 +794,7 @@
         } }
       });
       box.checked = m.visible;
+      if (!m.canEdit) { box.disabled = true; box.title = 'Hanya trainer training ini atau pengunggahnya yang bisa mengubah.'; }
       var open = App.safeUrl(m.viewUrl);
       var sub = [m.kind === 'Link' ? m.viewUrl : m.fileName, App.fileSize(m.size)].filter(Boolean).join(', ');
       body.appendChild(el('tr', null, [
@@ -707,7 +808,7 @@
         el('td', null, [el('label', { className: 'check' }, [box, m.visible ? 'Ya' : 'Hanya trainer'])]),
         el('td', null, [el('div', { className: 'actions' }, [
           open ? el('a', { className: 'btn btn-ghost btn-small', href: open, target: '_blank', rel: 'noopener', text: 'Buka', 'aria-label': 'Buka ' + m.title }) : null,
-          el('button', { className: 'btn btn-ghost btn-small btn-danger-text', type: 'button', text: 'Hapus', 'aria-label': 'Hapus ' + m.title, on: { click: function () { removeMaterial(m, this); } } })
+          m.canEdit ? el('button', { className: 'btn btn-ghost btn-small btn-danger-text', type: 'button', text: 'Hapus', 'aria-label': 'Hapus ' + m.title, on: { click: function () { removeMaterial(m, this); } } }) : null
         ])])
       ]));
     });
@@ -1014,8 +1115,10 @@
     App.setMsg($('report-hint'), t.status === 'Selesai'
       ? 'Training ini sudah selesai. Lengkapi catatan dan foto, lalu cetak atau simpan sebagai PDF.'
       : 'Training ini masih berjalan. Report-nya terus bertambah setiap hari.');
+    var editable = canEdit(t.id);
     $('report-actions').hidden = false;
-    $('report-edit').hidden = false;
+    $('report-doc').hidden = !editable;
+    $('report-edit').hidden = !editable;
     var link = $('report-doc-link');
     var docUrl = App.safeUrl(t.reportUrl);
     link.hidden = !docUrl;
@@ -1307,6 +1410,8 @@
           el('td', null, [el('strong', { text: a.username })]),
           el('td', { text: a.name + (self ? ' (kamu)' : '') }),
           el('td', { text: a.role }),
+          el('td', { className: a.role === 'Admin' ? 'muted' : '', text: a.role === 'Admin' ? 'Semua training'
+            : (a.trainings && a.trainings.length ? a.trainings.map(function (t) { return t.name; }).join(', ') : 'Belum ditugaskan') }),
           el('td', { className: 'muted', text: a.created || '' }),
           el('td', null, [el('div', { className: 'actions' }, [
             el('button', { className: 'btn btn-ghost btn-small', type: 'button', text: 'Reset password', 'aria-label': 'Reset password ' + a.username,
@@ -1377,6 +1482,9 @@
     data: function () { return data; },
     me: function () { return me; },
     trainingById: trainingById,
+    canEdit: canEdit,
+    isAdmin: isAdmin,
+    staffName: staffName,
     pickTraining: pickTraining,
     participantUrl: participantUrl,
     qrSvg: qrSvg,

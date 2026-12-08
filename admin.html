@@ -89,6 +89,7 @@
       </header>
 
       <main class="content">
+        <div class="ro-banner" id="ro-banner" role="note" hidden></div>
         <!-- Kelas hari ini -->
         <section class="view" id="view-kelas" aria-labelledby="view-title">
           <div class="top">
@@ -224,10 +225,11 @@
             </div>
             <button class="btn btn-primary" type="submit" id="t-submit">Tambah training</button>
           </form>
+          <p class="muted" id="training-note-trainer" hidden>Training dibuat Admin, yang juga menentukan trainer-nya. Kamu bisa mengubah training bertanda <b>Training saya</b>; training lain hanya bisa dilihat.</p>
           <p class="muted">Training berstatus <b>Berjalan</b> muncul di form pendaftaran dan bisa dipakai absen. Ubah ke <b>Selesai</b> kalau training sudah berakhir: peserta tidak bisa absen lagi, materinya tetap bisa diunduh, dan report-nya siap dibuat.</p>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>ID</th><th>Nama training</th><th>Periode</th><th>Peserta</th><th>Status</th><th>Report</th></tr></thead>
+              <thead><tr><th>ID</th><th>Nama training</th><th>Periode</th><th>Peserta</th><th>Trainer</th><th>Status</th><th>Report</th></tr></thead>
               <tbody id="training-body"></tbody>
             </table>
           </div>
@@ -260,6 +262,7 @@
             <div class="chips" id="qz-sets" role="group" aria-label="Set soal"></div>
             <div class="qz-set-bar" id="qz-set-bar" hidden>
               <p id="qz-set-info"></p>
+              <div class="qz-owner" id="qz-owner" hidden></div>
               <div class="qz-actions">
                 <button class="btn btn-ghost btn-small" type="button" id="qz-rename">Ganti nama set</button>
                 <button class="btn btn-ghost btn-small btn-danger-text" type="button" id="qz-delset">Hapus set</button>
@@ -319,6 +322,7 @@
               <button class="btn btn-primary btn-small" type="button" id="evq-new">Tambah pertanyaan</button>
               <a class="btn btn-ghost btn-small" id="evq-sheet" target="_blank" rel="noopener">Edit di Google Sheet</a>
             </div>
+            <p class="muted" id="evq-ro" hidden>Kuesioner ini dipakai semua training dan hanya bisa diubah Admin.</p>
             <ol class="q-list" id="evq-list"></ol>
           </details>
         </section>
@@ -375,12 +379,12 @@
                 <div class="field"><label for="acc-pw">Password awal</label><input id="acc-pw" type="text" autocomplete="off" placeholder="min. 8 karakter"></div>
                 <div><button class="btn btn-primary" type="submit" id="acc-submit">Tambah akun</button></div>
               </form>
-              <p class="muted">Admin bisa mengelola akun. Trainer bisa memakai semua fitur lain. Beri tahu password awalnya ke trainer, lalu minta mereka menggantinya di Akun saya.</p>
+              <p class="muted">Admin bisa mengubah semua training dan mengelola akun. Trainer hanya bisa mengubah training yang ditugaskan kepadanya (atur di menu Training), dan bisa melihat training lain. Beri tahu password awalnya ke trainer, lalu minta mereka menggantinya di Akun saya.</p>
             </div>
           </div>
           <div class="table-wrap" id="acc-table" hidden>
             <table>
-              <thead><tr><th>Username</th><th>Nama</th><th>Peran</th><th>Dibuat</th><th>Aksi</th></tr></thead>
+              <thead><tr><th>Username</th><th>Nama</th><th>Peran</th><th>Training</th><th>Dibuat</th><th>Aksi</th></tr></thead>
               <tbody id="acc-body"></tbody>
             </table>
           </div>
@@ -388,6 +392,18 @@
       </main>
     </div>
   </div>
+
+  <!-- Pilih trainer untuk satu training -->
+  <aside class="drawer" id="trainer-picker" role="dialog" aria-modal="true" aria-labelledby="tp-title" hidden>
+    <div class="drawer-head">
+      <h2 id="tp-title">Trainer</h2>
+      <button class="btn btn-ghost btn-small" type="button" id="tp-close">Tutup</button>
+    </div>
+    <p class="muted">Trainer yang dicentang bisa mengubah absen, materi, kuis, evaluasi, sertifikat, dan report training ini. Admin selalu bisa mengubah semua training.</p>
+    <ul class="tp-list" id="tp-list"></ul>
+    <p class="notice notice-error" id="tp-error" role="alert" hidden></p>
+    <div><button class="btn btn-primary" type="button" id="tp-save">Simpan trainer</button></div>
+  </aside>
 
   <!-- Detail peserta -->
   <div class="scrim" id="drawer-scrim" hidden></div>

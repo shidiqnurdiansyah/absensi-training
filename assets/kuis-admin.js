@@ -104,7 +104,13 @@
     }
     var live = liveFor(t.id);
     if (live) renderLiveCard(box, live, t);
+    else if (!A.canEdit(t.id)) { stopCardPoll(); renderReadOnlyCard(box, t); }
     else { stopCardPoll(); renderOpenForm(box, t); }
+  }
+
+  function renderReadOnlyCard(box, t) {
+    box.appendChild(el('h3', { text: 'Sesi kuis' }));
+    box.appendChild(el('p', { className: 'muted', text: 'Sesi kuis ' + t.name + ' dibuka oleh trainer training ini. Kamu bisa melihat riwayat dan hasilnya di bawah.' }));
   }
 
   function renderLiveCard(box, s, t) {
@@ -127,8 +133,9 @@
     var actions = el('div', { className: 'qz-actions' }, [
       el('button', { type: 'button', className: 'btn btn-primary', text: 'Buka layar proyektor', on: { click: function () { openQP(s.id); } } })
     ]);
-    if (lobby) actions.appendChild(el('button', { type: 'button', className: 'btn btn-ghost', text: 'Mulai kuis', on: { click: function () { startQuiz(s.id, this); } } }));
-    actions.appendChild(el('button', { type: 'button', className: 'btn btn-ghost btn-danger-text', text: lobby ? 'Tutup sesi' : 'Akhiri kuis', on: { click: function () { endQuiz(s.id, this); } } }));
+    var mine = A.canEdit(t.id);
+    if (lobby && mine) actions.appendChild(el('button', { type: 'button', className: 'btn btn-ghost', text: 'Mulai kuis', on: { click: function () { startQuiz(s.id, this); } } }));
+    if (mine) actions.appendChild(el('button', { type: 'button', className: 'btn btn-ghost btn-danger-text', text: lobby ? 'Tutup sesi' : 'Akhiri kuis', on: { click: function () { endQuiz(s.id, this); } } }));
     box.appendChild(actions);
     box.appendChild(el('p', { className: 'hint', text: 'Peserta membuka halaman peserta (scan QR di menu Kelas hari ini atau di layar proyektor kuis), lalu menekan Gabung.' }));
     startCardPoll(s.id);
@@ -290,7 +297,7 @@
         el('div', { className: 'qz-hist-main' }, [el('b', { text: s.set }), el('span', { className: 'muted', text: bits.join(', ') })]),
         el('div', { className: 'qz-actions' }, [
           el('button', { type: 'button', className: 'btn btn-ghost btn-small', text: live ? 'Proyektor' : 'Lihat hasil', on: { click: function () { openQP(s.id); } } }),
-          el('button', { type: 'button', className: 'btn btn-ghost btn-small btn-danger-text', text: 'Hapus', 'aria-label': 'Hapus sesi ' + s.kind + ' ' + s.set, on: { click: function () { deleteQuiz(s, this); } } })
+          A.canEdit(t.id) ? el('button', { type: 'button', className: 'btn btn-ghost btn-small btn-danger-text', text: 'Hapus', 'aria-label': 'Hapus sesi ' + s.kind + ' ' + s.set, on: { click: function () { deleteQuiz(s, this); } } }) : null
         ])
       ]));
     });
@@ -319,9 +326,10 @@
     if (!bank) return;
     var total = bank.questions.length;
     App.setMsg($('qz-bank-note'), total
-      ? total + ' soal dalam ' + bank.sets.length + ' set. Soal tersimpan di sheet Soal di Google Sheet; kamu juga bisa mengetik langsung di sana.'
-      : 'Belum ada soal. Mulai dengan Tambah soal atau Tempel banyak soal.');
+      ? total + ' soal dalam ' + bank.sets.length + ' set' + (bank.canAssign ? '. Soal tersimpan di sheet Soal di Google Sheet; kamu juga bisa mengetik langsung di sana.' : ' milikmu. Set trainer lain tidak terlihat di sini.')
+      : bank.canAssign ? 'Belum ada soal. Mulai dengan Tambah soal atau Tempel banyak soal.' : 'Belum ada set soal milikmu. Mulai dengan Tambah soal atau Tempel banyak soal.');
     if (bank.sheetUrl) $('qz-sheet').href = bank.sheetUrl;
+    $('qz-sheet').hidden = !A.isAdmin();
     var dl = $('qe-sets');
     dl.textContent = '';
     bank.sets.forEach(function (s) { dl.appendChild(el('option', { value: s.name })); });
@@ -343,6 +351,7 @@
     if (!set) return;
     var bad = set.count - set.valid;
     $('qz-set-info').textContent = set.count + ' soal' + (bad ? ', ' + bad + ' perlu dicek dulu sebelum bisa dipakai' : ', semuanya siap dipakai') + '.';
+    renderOwner(set);
     bank.questions.filter(function (q) { return q.set === curSet; }).forEach(function (q, i) { list.appendChild(questionItem(q, i)); });
   }
 
@@ -369,6 +378,30 @@
         el('button', { type: 'button', className: 'btn btn-ghost btn-small btn-danger-text', text: 'Hapus', 'aria-label': 'Hapus soal ' + (q.no || i + 1), on: { click: function () { deleteQuestion(q, this); } } })
       ])
     ]);
+  }
+
+  /** Admin: siapa pemilik set ini. Trainer hanya melihat dan memakai set miliknya. */
+  function renderOwner(set) {
+    var box = $('qz-owner');
+    box.textContent = '';
+    box.hidden = !bank.canAssign;
+    if (!bank.canAssign) return;
+    var sel = el('select', { id: 'qz-owner-sel', 'aria-label': 'Pemilik set ' + set.name });
+    sel.appendChild(el('option', { value: '', text: 'Tanpa pemilik (hanya Admin)' }));
+    (data().staff || []).forEach(function (a) { sel.appendChild(el('option', { value: a.username, text: a.name + (a.role === 'Admin' ? ' (Admin)' : '') })); });
+    sel.value = set.owner || '';
+    if (sel.value !== (set.owner || '')) { sel.appendChild(el('option', { value: set.owner, text: set.owner })); sel.value = set.owner; }
+    sel.addEventListener('change', async function () {
+      var box2 = this, to = box2.value;
+      box2.disabled = true;
+      try {
+        await A.call('setSetOwner', { set: set.name, owner: to });
+        set.owner = to;
+        A.toast(to ? 'Set "' + set.name + '" sekarang milik ' + A.staffName(to) + '.' : 'Set "' + set.name + '" sekarang hanya terlihat oleh Admin.');
+      } catch (e) { box2.value = set.owner || ''; A.toast(e.message, true); } finally { box2.disabled = false; }
+    });
+    box.appendChild(el('label', { for: 'qz-owner-sel', text: 'Pemilik' }));
+    box.appendChild(sel);
   }
 
   async function deleteQuestion(q, btn) {
@@ -868,8 +901,9 @@
     $('qp-led').className = 'led' + (s.status === 'Berjalan' ? ' on' : s.status === 'Lobi' ? ' out is-pulse' : '');
     $('qp-title').textContent = s.set;
     $('qp-sub').textContent = s.trainingName + '. ' + L.total + ' soal, ' + s.time + ' detik per soal.';
-    $('qp-start').hidden = s.status !== 'Lobi';
-    $('qp-end').hidden = s.status === 'Selesai';
+    var mine = A.canEdit(s.trainingId);
+    $('qp-start').hidden = !mine || s.status !== 'Lobi';
+    $('qp-end').hidden = !mine || s.status === 'Selesai';
     $('qp-end').textContent = s.status === 'Lobi' ? 'Tutup sesi' : 'Akhiri kuis';
     $('qp-lobby').hidden = s.status !== 'Lobi';
     $('qp-board').hidden = s.status !== 'Berjalan';
