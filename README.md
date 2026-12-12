@@ -2,7 +2,7 @@
 
 Web absensi dan pusat materi untuk training. Peserta scan QR di kelas, daftar sekali, lalu check-in dan check-out setiap hari dari HP. Di halaman yang sama mereka bisa mengunduh materi. Trainer memantau kehadiran, mengelola buku kontak peserta, dan mengunggah file dari satu dashboard.
 
-- **Halaman peserta** (`index.html`): tab Absen (check-in/check-out dengan kode harian, deretan hari training), Materi (unduh file, saring per kategori), dan Profil.
+- **Halaman peserta** (`index.html`): tab Absen (check-in/check-out dengan kode harian, deretan hari training), Materi (unduh file per folder seperti "Hari 1", "Hari 2", saring per kategori), dan Profil.
 - **Dashboard trainer** (`admin.html`): login dengan username, menu sidebar untuk Kelas hari ini (kursi peserta yang bisa diklik untuk detail, QR, mode proyektor), Daftar hadir (saring status, absen manual, riwayat per tanggal), Materi & file, Buku kontak, Training (status Berjalan/Selesai), Kuis (pre-test dan post-test live), Report (rekap hadir, nilai pre/post, foto kegiatan, catatan; cetak/PDF atau Google Docs), dan Akun (beberapa akun trainer).
 
 ## Cara kerja
@@ -75,6 +75,9 @@ apps-script/Code.gs   backend, ditempel ke Google Apps Script
 - File yang diunggah lewat dashboard disimpan di Google Drive, di folder **Absensi Training → File Training**. Setiap training punya subfolder sendiri.
 - Batas unggah lewat dashboard **20 MB per file**. Untuk file yang lebih besar (video, image lab, dan sejenisnya), taruh langsung di subfolder training di Google Drive, lalu tekan **Ambil dari folder Drive**. File yang diambil dengan cara ini awalnya hanya terlihat oleh trainer.
 - Peserta hanya melihat materi dari training mereka sendiri, plus materi **Umum**.
+- **Folder materi**: isi kolom **Folder** saat mengunggah (misalnya `Hari 1`, `Hari 2`). Di HP peserta, materi tampil per folder yang bisa dibuka-tutup, diurutkan alami (Hari 2 sebelum Hari 10). Materi tanpa folder masuk ke **Lainnya**. Kalau tidak ada satu pun materi yang punya folder, tampilan peserta tetap per kategori seperti sebelumnya.
+- Untuk merapikan materi yang sudah ada: centang beberapa materi di tabel, tekan **Pindahkan ke folder**, lalu ketik nama foldernya. Kosongkan nama untuk mengeluarkan dari folder. Tabel juga bisa disaring per folder.
+- File besar yang ditaruh di subfolder di dalam folder training di Google Drive (misalnya `Hari 3`) otomatis masuk ke folder dengan nama yang sama saat menekan **Ambil dari folder Drive**.
 - File yang dicentang **Bisa diunduh peserta** dibagikan di Drive sebagai "siapa pun yang punya link bisa melihat". Link-nya hanya muncul untuk peserta terdaftar, tapi bisa diteruskan ke orang lain. Jangan centang file yang rahasia.
 - Kategori **Dokumen internal** selalu hanya untuk trainer.
 - Menghapus materi akan memindahkan file-nya ke Sampah Google Drive. File masih bisa dipulihkan selama 30 hari.

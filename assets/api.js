@@ -151,6 +151,32 @@
     setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
   }
 
+  /** Urutan alami: "Hari 2" sebelum "Hari 10", tanpa peduli huruf besar/kecil. */
+  function naturalCompare(a, b) {
+    return String(a || '').localeCompare(String(b || ''), 'id', { numeric: true, sensitivity: 'base' });
+  }
+
+  /**
+   * Kelompokkan materi per folder. Folder diurutkan alami; materi tanpa folder
+   * masuk kelompok terakhir (name ''). Isi tiap folder diurutkan menurut judul.
+   */
+  function groupByFolder(list) {
+    var map = {}, names = [];
+    list.forEach(function (m) {
+      var f = String(m.folder || '').trim();
+      if (!map[f]) { map[f] = []; names.push(f); }
+      map[f].push(m);
+    });
+    names.sort(function (x, y) {
+      if (!x) return 1;
+      if (!y) return -1;
+      return naturalCompare(x, y);
+    });
+    return names.map(function (n) {
+      return { name: n, items: map[n].slice().sort(function (x, y) { return naturalCompare(x.title, y.title); }) };
+    });
+  }
+
   function safeUrl(u) { return /^https?:\/\//i.test(String(u || '')) ? u : null; }
 
   function applyAppName() {
@@ -161,6 +187,7 @@
 
   window.App = {
     api: api, serverStatus: serverStatus, $: $, el: el, setMsg: setMsg, fileSize: fileSize, fileTag: fileTag, safeUrl: safeUrl,
+    naturalCompare: naturalCompare, groupByFolder: groupByFolder,
     local: storage('localStorage'), session: storage('sessionStorage'), applyAppName: applyAppName, richText: richText, likertBar: likertBar, saveFile: saveFile
   };
 })();

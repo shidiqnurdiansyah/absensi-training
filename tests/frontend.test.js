@@ -50,3 +50,19 @@ test('config.js berisi URL Apps Script', () => {
   const url = sandbox.window.ABSENSI_CONFIG && sandbox.window.ABSENSI_CONFIG.apiUrl;
   assert.match(String(url), /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/);
 });
+
+test('App.groupByFolder mengurutkan folder secara alami, tanpa folder di akhir', () => {
+  const src = fs.readFileSync(path.join(ASSETS, 'api.js'), 'utf8');
+  const ctx = { window: {}, document: {} };
+  vm.runInNewContext(src, ctx);
+  const App = ctx.window.App;
+  const groups = JSON.parse(JSON.stringify(App.groupByFolder([
+    { title: 'Lab 2.10', folder: 'Hari 2' },
+    { title: 'Panduan', folder: '' },
+    { title: 'Lab 10.1', folder: 'Hari 10' },
+    { title: 'Lab 2.2', folder: 'Hari 2' },
+    { title: 'PPT', folder: 'Hari 1' },
+  ])));
+  assert.deepEqual(groups.map((g) => g.name), ['Hari 1', 'Hari 2', 'Hari 10', '']);
+  assert.deepEqual(groups[1].items.map((m) => m.title), ['Lab 2.2', 'Lab 2.10']);
+});
