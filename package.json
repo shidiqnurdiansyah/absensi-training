@@ -1,0 +1,11 @@
+{
+  "name": "absensi-training",
+  "private": true,
+  "description": "Web absensi dan pusat materi training (GitHub Pages + Google Apps Script)",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
