@@ -10,6 +10,7 @@
   var me = null;        // status peserta dari server
   var materials = [];
   var matFilter = 'Semua';
+  var openFolders = {};
   var validCode = '';   // kode hari ini yang sudah terbukti benar
   var busy = false;
 
@@ -409,11 +410,36 @@
         }, [c + ' ', el('b', { text: String(n) })]));
       });
     }
-    setMsg($('mat-note'), materials.length + ' file dan link dari trainer.');
+    var hasFolders = materials.some(function (m) { return m.folder; });
+    var folderCount = App.groupByFolder(materials).filter(function (g) { return g.name; }).length;
+    setMsg($('mat-note'), materials.length + ' file dan link dari trainer' + (hasFolders ? ', dalam ' + folderCount + ' folder.' : '.'));
+    if (hasFolders) { renderFolders(box); return; }
     order.filter(function (c) { return matFilter === 'Semua' || c === matFilter; }).forEach(function (cat) {
       var ul = el('ul', { className: 'mat-list' });
       groups[cat].forEach(function (m) { ul.appendChild(materialItem(m)); });
       box.appendChild(el('div', { className: 'mat-group' }, [el('h3', { text: cat }), ul]));
+    });
+  }
+
+  /** Materi dikelompokkan per folder (misalnya "Hari 1"); folder bisa dibuka-tutup. */
+  function renderFolders(box) {
+    var list = materials.filter(function (m) { return matFilter === 'Semua' || m.category === matFilter; });
+    App.groupByFolder(list).forEach(function (g, i) {
+      var key = g.name || '';
+      var open = key in openFolders ? openFolders[key] : i === 0;
+      var ul = el('ul', { className: 'mat-list' });
+      g.items.forEach(function (m) { ul.appendChild(materialItem(m)); });
+      var det = el('details', { className: 'mat-folder' }, [
+        el('summary', null, [
+          el('span', { className: 'mf-ico', 'aria-hidden': 'true' }),
+          el('span', { className: 'mf-name', text: g.name || 'Lainnya' }),
+          el('span', { className: 'mf-count', text: g.items.length + ' file' })
+        ]),
+        ul
+      ]);
+      det.open = open;
+      det.addEventListener('toggle', function () { openFolders[key] = det.open; });
+      box.appendChild(det);
     });
   }
 
@@ -539,6 +565,7 @@
     store.del(KEY_PID);
     me = null;
     materials = [];
+    openFolders = {};
     setMsg($('me-ok'), '');
     setMsg($('me-error'), '');
     show('login');

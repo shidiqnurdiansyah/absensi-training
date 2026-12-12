@@ -149,6 +149,11 @@
                 <select id="u-training"></select>
               </div>
               <div class="field">
+                <label for="u-folder">Folder (opsional)</label>
+                <input id="u-folder" type="text" maxlength="60" list="u-folder-list" placeholder="Misalnya: Hari 1" autocomplete="off">
+                <datalist id="u-folder-list"></datalist>
+              </div>
+              <div class="field">
                 <label for="u-category">Kategori</label>
                 <select id="u-category"></select>
               </div>
@@ -157,6 +162,7 @@
                 <input id="u-desc" type="text" maxlength="300" placeholder="Misalnya: dipakai di sesi hari ke-2">
               </div>
             </div>
+            <p class="hint">Isi folder supaya peserta melihat materi rapi per folder, misalnya "Hari 1", "Hari 2". Kosongkan kalau tidak perlu.</p>
             <label class="check"><input type="checkbox" id="u-visible" checked> Bisa diunduh peserta</label>
             <div class="dropzone" id="dropzone">
               <strong>Tarik file ke sini</strong>
@@ -184,11 +190,15 @@
           </div>
           <div class="panel-head">
             <p id="materi-note" class="muted"></p>
-            <input type="search" id="materi-search" placeholder="Cari judul atau nama file" aria-label="Cari materi">
+            <div class="mat-tools">
+              <select id="materi-folder" aria-label="Saring folder materi"></select>
+              <input type="search" id="materi-search" placeholder="Cari judul atau nama file" aria-label="Cari materi">
+              <button class="btn btn-ghost btn-small" type="button" id="mat-move" disabled>Pindahkan ke folder</button>
+            </div>
           </div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Materi</th><th>Training</th><th>Kategori</th><th>Diunggah</th><th>Bisa diunduh peserta</th><th>Aksi</th></tr></thead>
+              <thead><tr><th class="col-pick"><input type="checkbox" id="mat-pick-all" aria-label="Pilih semua materi yang tampil"></th><th>Materi</th><th>Folder</th><th>Training</th><th>Kategori</th><th>Diunggah</th><th>Bisa diunduh peserta</th><th>Aksi</th></tr></thead>
               <tbody id="materi-body"></tbody>
             </table>
           </div>

@@ -10,7 +10,7 @@ const G = loadCode([
   'clean_', 'cleanText_', 'normPhone_', 'validateRegistration_', 'cellValue_',
   'parseKey_', 'keyText_', 'normType_', 'imageRef_', 'num_',
   'certNumber_', 'certPeriod_', 'certDuration_', 'reportDays_', 'dateLabel_',
-  'maskEmail_', 'maskPhone_', 'validUsername_', 'normUsername_', 'bool_', 'isDate_',
+  'cleanFolder_', 'maskEmail_', 'maskPhone_', 'validUsername_', 'normUsername_', 'bool_', 'isDate_',
   'hash_', 'seeded_', 'shuffled_',
   'Q_PG', 'Q_BS', 'Q_MULTI',
 ]);
@@ -167,4 +167,12 @@ test('seeded_ + shuffled_ mengacak soal dengan urutan yang sama untuk peserta ya
   const b = plain(G.shuffled_(soal, G.seeded_('sesi1:pesertaA')));
   assert.deepEqual(a, b);
   assert.deepEqual([...a].sort(), soal);
+});
+
+test('cleanFolder_ merapikan nama folder materi', () => {
+  assert.equal(G.cleanFolder_('  Hari   1 '), 'Hari 1');
+  assert.equal(G.cleanFolder_('Hari 1/Lab'), 'Hari 1 Lab');
+  assert.equal(G.cleanFolder_('a\\b'), 'a b');
+  assert.equal(G.cleanFolder_(null), '');
+  assert.equal(G.cleanFolder_('x'.repeat(80)).length, 60);
 });

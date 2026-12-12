@@ -18,7 +18,7 @@
  */
 
 const TZ = 'Asia/Jakarta';
-const API_VERSION = 8;
+const API_VERSION = 9;
 const MAX_PHOTO_MB = 4;
 const MAX_UPLOAD_MB = 20;
 const SESSION_SECONDS = 6 * 60 * 60;
@@ -47,7 +47,7 @@ const KATEGORI = ['Materi', 'Modul lab', 'Tugas', 'Referensi', 'Foto kegiatan', 
 const FOTO = 'Foto kegiatan';
 
 // Kolom yang ditambahkan di versi baru: dibuat otomatis di sheet lama.
-const OPTIONAL_HEADERS = { Training: ['Status', 'Catatan', 'Link Report', 'Evaluasi', 'Trainer'], Materi: ['Oleh'], Soal: ['Pemilik'] };
+const OPTIONAL_HEADERS = { Training: ['Status', 'Catatan', 'Link Report', 'Evaluasi', 'Trainer'], Materi: ['Oleh', 'Folder'], Soal: ['Pemilik'] };
 
 const STATUS_BERJALAN = 'Berjalan';
 const STATUS_SELESAI = 'Selesai';
@@ -173,6 +173,7 @@ const ROUTES = {
   addLink:     function (r) { return addLink_(r, requireAdmin_(r.token)); },
   setMaterialVisible: function (r) { return setMaterialVisible_(r.id, r.visible, requireAdmin_(r.token)); },
   deleteMaterial:     function (r) { return deleteMaterial_(r.id, requireAdmin_(r.token)); },
+  setMaterialFolder:  function (r) { return setMaterialFolder_(r.ids || [r.id], r.folder, requireAdmin_(r.token)); },
   syncDrive:   function (r) { requireRole_(requireAdmin_(r.token), ROLE_ADMIN); return syncDrive_(); },
   report:      function (r) { requireAdmin_(r.token); return report_(r.trainingId); },
   photo:       function (r) { requireAdmin_(r.token); return photo_(r.id); },
@@ -482,7 +483,7 @@ function myMaterials_(pid) {
     .filter(function (m) { return m.visible && (m.trainingId === '' || m.trainingId === p.trainingId); })
     .map(function (m) {
       return {
-        id: m.id, title: m.title, category: m.category, description: m.description, kind: m.kind,
+        id: m.id, title: m.title, folder: m.folder, category: m.category, description: m.description, kind: m.kind,
         fileName: m.fileName, mimeType: m.mimeType, size: m.size, uploadedAt: m.uploadedAt,
         viewUrl: m.viewUrl, downloadUrl: m.downloadUrl,
       };
@@ -921,6 +922,25 @@ function deleteMaterial_(id, sess) {
   });
 }
 
+/** Memindahkan satu atau beberapa materi ke folder tampilan (misalnya "Hari 1"). Folder kosong = tanpa folder. */
+function setMaterialFolder_(ids, folder, sess) {
+  const name = cleanFolder_(folder);
+  const list = (Array.isArray(ids) ? ids : [ids]).map(function (x) { return String(x || ''); }).filter(Boolean);
+  if (!list.length) fail_('Pilih materi yang mau dipindahkan.');
+  if (list.length > 200) fail_('Paling banyak 200 materi sekali pindah.');
+  return withLock_(function () {
+    const table = readTable_(SHEET.MATERI);
+    const rows = list.map(function (id) {
+      const row = table.rows.filter(function (r) { return str_(r['ID Materi']) === id; })[0];
+      if (!row) fail_('Materi tidak ditemukan. Muat ulang dashboard.');
+      requireMaterial_(sess, row);
+      return row;
+    });
+    rows.forEach(function (row) { setCell_(table, row._row, 'Folder', name); });
+    return { ids: list, folder: name };
+  });
+}
+
 /** Menambahkan file yang ditaruh langsung di folder Drive (misalnya file besar) ke daftar materi. */
 function syncDrive_() {
   const root = rootFolder_();
@@ -928,20 +948,26 @@ function syncDrive_() {
   const known = {};
   materials_().forEach(function (m) { if (m.driveId) known[m.driveId] = true; });
   const found = [];
-  const collect = function (folder, trainingId) {
+  const collect = function (folder, trainingId, displayFolder) {
     const files = folder.getFiles();
     while (files.hasNext()) {
       const f = files.next();
-      if (!f.isTrashed() && !known[f.getId()]) found.push({ file: f, trainingId: trainingId });
+      if (!f.isTrashed() && !known[f.getId()]) found.push({ file: f, trainingId: trainingId, folder: displayFolder });
     }
   };
-  collect(root, '');
+  collect(root, '', '');
   const folders = root.getFolders();
   while (folders.hasNext()) {
     const sub = folders.next();
     const m = /^(\S+) - /.exec(sub.getName());
     const tid = m && tmap[m[1]] ? m[1] : '';
-    collect(sub, tid);
+    collect(sub, tid, '');
+    // Subfolder di dalam folder training (misalnya "Hari 1") jadi folder tampilan untuk peserta.
+    const inner = sub.getFolders();
+    while (inner.hasNext()) {
+      const day = inner.next();
+      if (!day.isTrashed()) collect(day, tid, cleanFolder_(day.getName()));
+    }
   }
   if (!found.length) return { added: 0 };
   return withLock_(function () {
@@ -949,7 +975,7 @@ function syncDrive_() {
       const f = x.file;
       const title = f.getName().replace(/\.[^.]+$/, '');
       addMaterialRow_(
-        { trainingId: x.trainingId, title: title, category: 'Materi', description: '', visible: false },
+        { trainingId: x.trainingId, title: title, folder: x.folder || '', category: 'Materi', description: '', visible: false },
         { kind: 'File', fileName: f.getName(), mimeType: f.getMimeType(), size: f.getSize(), driveId: f.getId(), link: f.getUrl() }
       );
     });
@@ -974,6 +1000,7 @@ function materialMeta_(r, sess) {
   return {
     trainingId: trainingId,
     title: clean_(r.title, 150) || fallbackTitle,
+    folder: cleanFolder_(r.folder),
     category: category,
     description: clean_(r.description, 300),
     visible: !!r.visible && category !== 'Dokumen internal',
@@ -989,7 +1016,7 @@ function addMaterialRow_(meta, f) {
     'ID Materi': id, 'Waktu Upload': uploadedAt, 'ID Training': meta.trainingId, 'Judul': meta.title,
     'Kategori': meta.category, 'Keterangan': meta.description, 'Jenis': f.kind, 'Nama File': f.fileName,
     'Tipe File': f.mimeType, 'Ukuran (byte)': f.size, 'ID File Drive': f.driveId, 'Link': f.link,
-    'Bisa Diunduh Peserta': !!meta.visible, 'Oleh': meta.by || '',
+    'Bisa Diunduh Peserta': !!meta.visible, 'Oleh': meta.by || '', 'Folder': meta.folder || '',
   });
   table.sheet.getRange(row, table.col['Bisa Diunduh Peserta'] + 1).insertCheckboxes().setValue(!!meta.visible);
   return materialFromValues_(id, uploadedAt, meta, f);
@@ -1002,7 +1029,7 @@ function materials_() {
       str_(r['ID Materi']),
       str_(r['Waktu Upload'], t.tz, 'yyyy-MM-dd HH:mm'),
       {
-        trainingId: str_(r['ID Training']), title: str_(r['Judul']), category: str_(r['Kategori']) || KATEGORI[0],
+        trainingId: str_(r['ID Training']), title: str_(r['Judul']), folder: cleanFolder_(str_(r['Folder'])), category: str_(r['Kategori']) || KATEGORI[0],
         description: str_(r['Keterangan']), visible: bool_(r['Bisa Diunduh Peserta']), by: str_(r['Oleh']).toLowerCase(),
       },
       {
@@ -1022,6 +1049,7 @@ function materialFromValues_(id, uploadedAt, meta, f, rowNum) {
     uploadedAt: uploadedAt,
     trainingId: meta.trainingId,
     title: meta.title || f.fileName || 'Tanpa judul',
+    folder: meta.folder || '',
     category: meta.category,
     description: meta.description,
     visible: !!meta.visible,
@@ -3580,6 +3608,11 @@ function clean_(v, max) {
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, max);
+}
+
+/** Nama folder tampilan materi: satu baris, tanpa garis miring, maksimal 60 huruf. */
+function cleanFolder_(v) {
+  return clean_(String(v === null || v === undefined ? '' : v).replace(/[\\/]+/g, ' '), 60);
 }
 
 function maskEmail_(email) {

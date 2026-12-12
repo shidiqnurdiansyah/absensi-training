@@ -20,7 +20,8 @@
 
   var token = '';
   var data = null;
-  var state = { training: null, date: '', view: 'kelas', hadirFilter: 'all', hadirSearch: '', search: '', matSearch: '', drawerPid: null };
+  var state = { training: null, date: '', view: 'kelas', hadirFilter: 'all', hadirSearch: '', search: '', matSearch: '', matFolder: '', matPick: {}, drawerPid: null };
+  var NO_FOLDER = '__tanpa_folder__';
   var me = null;          // akun yang sedang login
   var report = null;      // data report yang sedang dibuka
   var photoCache = {};    // id foto -> data URL
@@ -766,6 +767,25 @@
     var cat = $('u-category');
     if (!cat.options.length) data.categories.forEach(function (c) { cat.appendChild(el('option', { value: c, text: c })); });
     $('u-limit').textContent = 'Maksimal ' + data.maxUploadMb + ' MB per file. Bisa beberapa file sekaligus.';
+    renderFolderList();
+  }
+
+  /** Nama folder yang sudah dipakai, untuk training tertentu (atau semua kalau tid undefined). */
+  function folderNames(tid) {
+    var seen = {}, out = [];
+    data.materials.forEach(function (m) {
+      if (!m.folder || seen[m.folder]) return;
+      if (tid !== undefined && m.trainingId !== tid && m.trainingId !== '') return;
+      seen[m.folder] = true;
+      out.push(m.folder);
+    });
+    return out.sort(App.naturalCompare);
+  }
+
+  function renderFolderList() {
+    var dl = $('u-folder-list');
+    dl.textContent = '';
+    folderNames($('u-training').value).forEach(function (f) { dl.appendChild(el('option', { value: f })); });
   }
 
   function renderMateri() {
@@ -773,14 +793,29 @@
     body.textContent = '';
     var sel = state.training;
     var all = data.materials.filter(function (m) { return !sel || m.trainingId === sel || m.trainingId === ''; });
+    renderFolderFilter(all);
     var q = state.matSearch.trim().toLowerCase();
-    var rows = all.filter(function (m) { return !q || (m.title + ' ' + m.fileName + ' ' + m.category).toLowerCase().indexOf(q) > -1; });
+    var ff = state.matFolder;
+    var rows = all.filter(function (m) {
+      if (ff === NO_FOLDER ? m.folder : ff && m.folder !== ff) return false;
+      return !q || (m.title + ' ' + m.fileName + ' ' + m.category + ' ' + (m.folder || '')).toLowerCase().indexOf(q) > -1;
+    });
+    // Urut per folder (alami, "Hari 2" sebelum "Hari 10"); materi tanpa folder di akhir.
+    rows = rows.map(function (m, i) { return { m: m, i: i }; }).sort(function (a, b) {
+      var x = a.m.folder || '', y = b.m.folder || '';
+      if (x !== y) { if (!x) return 1; if (!y) return -1; return App.naturalCompare(x, y); }
+      return a.i - b.i;
+    }).map(function (o) { return o.m; });
+    var visibleIds = {};
+    rows.forEach(function (m) { visibleIds[m.id] = true; });
+    Object.keys(state.matPick).forEach(function (id) { if (!visibleIds[id]) delete state.matPick[id]; });
+    updatePickUi(rows);
     var shared = all.filter(function (m) { return m.visible; }).length;
     $('materi-note').textContent = q
       ? rows.length + ' dari ' + all.length + ' materi cocok dengan pencarian.'
       : all.length + ' materi' + (sel ? ' untuk training ini dan materi umum' : '') + ', ' + shared + ' bisa diunduh peserta.';
     if (!rows.length) {
-      body.appendChild(el('tr', { className: 'empty-row' }, [el('td', { colspan: '6', text: q ? 'Tidak ada materi yang cocok.' : 'Belum ada materi. Tarik file ke kotak di atas untuk mulai.' })]));
+      body.appendChild(el('tr', { className: 'empty-row' }, [el('td', { colspan: '8', text: q || ff ? 'Tidak ada materi yang cocok.' : 'Belum ada materi. Tarik file ke kotak di atas untuk mulai.' })]));
       return;
     }
     rows.forEach(function (m) {
@@ -804,11 +839,19 @@
       if (!m.canEdit) { box.disabled = true; box.title = 'Hanya trainer training ini atau pengunggahnya yang bisa mengubah.'; }
       var open = App.safeUrl(m.viewUrl);
       var sub = [m.kind === 'Link' ? m.viewUrl : m.fileName, App.fileSize(m.size)].filter(Boolean).join(', ');
+      var pick = el('input', {
+        type: 'checkbox', 'aria-label': 'Pilih ' + m.title,
+        on: { change: function () { if (this.checked) state.matPick[m.id] = true; else delete state.matPick[m.id]; updatePickUi(rows); } }
+      });
+      pick.checked = !!state.matPick[m.id];
+      if (!m.canEdit) { pick.disabled = true; pick.title = 'Hanya trainer training ini atau pengunggahnya yang bisa memindahkan.'; }
       body.appendChild(el('tr', null, [
+        el('td', { className: 'col-pick' }, [pick]),
         el('td', null, [el('div', { className: 'mat-cell' }, [
           el('span', { className: 'ftag' + (m.kind === 'Link' ? ' is-link' : ''), text: App.fileTag(m), 'aria-hidden': 'true' }),
           el('div', null, [el('strong', { text: m.title }), el('span', { className: 'sub', text: sub }), m.description ? el('span', { className: 'sub', text: m.description }) : null])
         ])]),
+        el('td', null, [m.folder ? el('span', { className: 'folder-tag', text: m.folder }) : el('span', { className: 'muted', text: '–' })]),
         el('td', { className: 'muted', text: trainingLabel(m.trainingId) }),
         el('td', { text: m.category }),
         el('td', { className: 'muted', text: shortDate(m.uploadedAt) }),
@@ -819,6 +862,58 @@
         ])])
       ]));
     });
+  }
+
+  function renderFolderFilter(all) {
+    var sel = $('materi-folder');
+    var names = [];
+    all.forEach(function (m) { if (m.folder && names.indexOf(m.folder) < 0) names.push(m.folder); });
+    names.sort(App.naturalCompare);
+    if (state.matFolder && state.matFolder !== NO_FOLDER && names.indexOf(state.matFolder) < 0) state.matFolder = '';
+    sel.textContent = '';
+    sel.appendChild(el('option', { value: '', text: 'Semua folder' }));
+    names.forEach(function (n) { sel.appendChild(el('option', { value: n, text: n })); });
+    sel.appendChild(el('option', { value: NO_FOLDER, text: 'Tanpa folder' }));
+    sel.value = state.matFolder;
+  }
+
+  function updatePickUi(rows) {
+    var editable = rows.filter(function (m) { return m.canEdit; });
+    var n = Object.keys(state.matPick).length;
+    var btn = $('mat-move');
+    btn.disabled = !n;
+    btn.textContent = n ? 'Pindahkan ' + n + ' ke folder' : 'Pindahkan ke folder';
+    var all = $('mat-pick-all');
+    all.disabled = !editable.length;
+    all.checked = !!editable.length && editable.every(function (m) { return state.matPick[m.id]; });
+    all.indeterminate = !all.checked && n > 0;
+    all.onchange = function () {
+      var on = this.checked;
+      editable.forEach(function (m) { if (on) state.matPick[m.id] = true; else delete state.matPick[m.id]; });
+      renderMateri();
+    };
+  }
+
+  async function moveToFolder() {
+    var ids = Object.keys(state.matPick);
+    if (!ids.length) return;
+    var suggest = folderNames(state.training || undefined);
+    var hint = suggest.length ? '\nFolder yang sudah ada: ' + suggest.join(', ') : '';
+    var name = window.prompt('Pindahkan ' + ids.length + ' materi ke folder apa? Kosongkan untuk mengeluarkan dari folder.' + hint, state.matFolder && state.matFolder !== NO_FOLDER ? state.matFolder : '');
+    if (name === null) return;
+    var btn = $('mat-move');
+    btn.disabled = true;
+    try {
+      var res = await call('setMaterialFolder', { ids: ids, folder: name });
+      data.materials.forEach(function (m) { if (state.matPick[m.id]) m.folder = res.folder; });
+      state.matPick = {};
+      toast(res.folder ? ids.length + ' materi dipindahkan ke folder "' + res.folder + '".' : ids.length + ' materi dikeluarkan dari folder.');
+      renderFolderList();
+      renderMateri();
+    } catch (e) {
+      toast(e.message, true);
+      btn.disabled = false;
+    }
   }
 
   async function removeMaterial(m, btn) {
@@ -840,6 +935,7 @@
   function uploadMeta() {
     return {
       trainingId: $('u-training').value,
+      folder: $('u-folder').value,
       category: $('u-category').value,
       description: $('u-desc').value,
       visible: $('u-visible').checked && $('u-category').value !== 'Dokumen internal'
@@ -1023,7 +1119,9 @@
   $('kontak-search').addEventListener('input', function () { state.search = this.value; if (data) renderKontak(); });
   $('materi-search').addEventListener('input', function () { state.matSearch = this.value; if (data) renderMateri(); });
 
-  $('u-training').addEventListener('change', function () { this.dataset.touched = '1'; });
+  $('u-training').addEventListener('change', function () { this.dataset.touched = '1'; if (data) renderFolderList(); });
+  $('materi-folder').addEventListener('change', function () { state.matFolder = this.value; state.matPick = {}; if (data) renderMateri(); });
+  $('mat-move').addEventListener('click', moveToFolder);
   $('u-category').addEventListener('change', function () {
     var internal = this.value === 'Dokumen internal';
     $('u-visible').disabled = internal;
